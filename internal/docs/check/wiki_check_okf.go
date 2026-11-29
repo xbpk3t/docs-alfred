@@ -30,8 +30,11 @@ type wikiFrontmatter struct {
 
 // validOKFTypes is the OKF v0.1 valid type set.
 // Single source of truth lives in internal/docs/wiki/types (ClassifyType).
-// Pipeline-only types (review/inbox) are NOT valid OKF types.
+// review is both a pipeline type (repo_eval) and a valid OKF type: the wiki's
+// documented type set allows it, and hand-written/session-export reviews use
+// it. inbox remains pipeline-only and is NOT a valid OKF type.
 var validOKFTypes = map[string]bool{
+	string(wikitypes.TypeRepoEval): true, // "review"
 	string(wikitypes.TypeBlog):     true,
 	string(wikitypes.TypeLog):      true,
 	string(wikitypes.TypeDigest):   true,

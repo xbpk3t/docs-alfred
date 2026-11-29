@@ -399,6 +399,7 @@ type: research
 		name string
 		typ  string
 	}{
+		{"type review", "review"},
 		{"type blog", "blog"},
 		{"type log", "log"},
 		{"type digest", "digest"},
@@ -439,7 +440,7 @@ type: research
 	})
 
 	t.Run("rejected former OKF types", func(t *testing.T) {
-		for _, typ := range []string{"session", "review", "reference", "transcript", "queue"} {
+		for _, typ := range []string{"session", "reference", "transcript", "queue"} {
 			t.Run(typ, func(t *testing.T) {
 				root := t.TempDir()
 				content := "---\ntitle: T\ndate: 2026-06-17\nsource: src\ntype: " + typ + "\n---\nbody\n"
