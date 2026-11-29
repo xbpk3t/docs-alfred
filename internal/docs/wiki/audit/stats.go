@@ -216,14 +216,14 @@ func typeSection(typeCounts map[string]int, artifactN, noFM, unreadable int) Sec
 	if artifactN > 0 {
 		rows = append(rows, rowKV("type", "artifact", "count", fmt.Sprintf("%d", artifactN)))
 	}
-	for _, t := range wikitypes.KnownTypes {
+	for _, t := range wikitypes.EntryTypes {
 		if n := typeCounts[string(t)]; n > 0 {
 			rows = append(rows, rowKV("type", string(t), "count", fmt.Sprintf("%d", n)))
 		}
 	}
-	// Unknown types (outside the enum) are still counted — no silent loss.
-	known := make(map[string]bool, len(wikitypes.KnownTypes))
-	for _, k := range wikitypes.KnownTypes {
+	// Unknown types (outside EntryTypes) are still counted — no silent loss.
+	known := make(map[string]bool, len(wikitypes.EntryTypes))
+	for _, k := range wikitypes.EntryTypes {
 		known[string(k)] = true
 	}
 	var unknowns []string

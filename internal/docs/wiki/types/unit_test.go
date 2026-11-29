@@ -39,3 +39,15 @@ func TestDetectUnitEdgeCases(t *testing.T) {
 		assert.Equal(t, UnitArticle, DetectUnit("://"))
 	})
 }
+
+// EntryTypes is the one allowlist for wiki .md frontmatter. Guard both sides:
+// every documented entry type is accepted, and pipeline-only states are not.
+func TestEntryTypes(t *testing.T) {
+	require.Len(t, EntryTypes, 5, "EntryTypes must stay the OKF wiki entry set")
+	for _, typ := range []ClassifyType{TypeRepoEval, TypeDeepDive, TypeBlog, TypeLog, TypeDigest} {
+		assert.True(t, IsEntryType(string(typ)), "%q must be a valid entry type", typ)
+	}
+	for _, typ := range []string{"inbox", "session", "blog-draft", "reference", "transcript", "queue", ""} {
+		assert.False(t, IsEntryType(typ), "%q must NOT be a valid entry type", typ)
+	}
+}

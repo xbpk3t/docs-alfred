@@ -439,8 +439,8 @@ type: research
 		require.Empty(t, issues, "all allowed types should produce 0 issues, got: %+v", issues)
 	})
 
-	t.Run("rejected former OKF types", func(t *testing.T) {
-		for _, typ := range []string{"session", "reference", "transcript", "queue"} {
+	t.Run("rejected non-entry types", func(t *testing.T) {
+		for _, typ := range []string{"inbox", "session", "reference", "transcript", "queue"} {
 			t.Run(typ, func(t *testing.T) {
 				root := t.TempDir()
 				content := "---\ntitle: T\ndate: 2026-06-17\nsource: src\ntype: " + typ + "\n---\nbody\n"

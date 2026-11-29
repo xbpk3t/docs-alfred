@@ -2,6 +2,7 @@ package types
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -62,10 +63,19 @@ func ArtifactTypeFor(base string) ClassifyType {
 	}
 }
 
-// KnownTypes is the full type set across pipeline + OKF curated types.
-var KnownTypes = []ClassifyType{
-	TypeRepoEval, TypeDeepDive, TypeInbox,
+// EntryTypes is the single source of truth for the frontmatter type values a
+// wiki .md entry may carry (the OKF v0.1 set). Pipeline-only routing states
+// such as TypeInbox are deliberately absent: they are never written as an
+// entry's frontmatter. Consumers must use IsEntryType instead of keeping
+// their own allowlist copy.
+var EntryTypes = []ClassifyType{
+	TypeRepoEval, TypeDeepDive,
 	TypeBlog, TypeLog, TypeDigest,
+}
+
+// IsEntryType reports whether typ is a valid wiki entry frontmatter type.
+func IsEntryType(typ string) bool {
+	return slices.Contains(EntryTypes, ClassifyType(typ))
 }
 
 // ClassifyItem holds the full classification result for a URL.

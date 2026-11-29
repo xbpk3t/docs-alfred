@@ -28,19 +28,6 @@ type wikiFrontmatter struct {
 	Score   int    `yaml:"score"`
 }
 
-// validOKFTypes is the OKF v0.1 valid type set.
-// Single source of truth lives in internal/docs/wiki/types (ClassifyType).
-// review is both a pipeline type (repo_eval) and a valid OKF type: the wiki's
-// documented type set allows it, and hand-written/session-export reviews use
-// it. inbox remains pipeline-only and is NOT a valid OKF type.
-var validOKFTypes = map[string]bool{
-	string(wikitypes.TypeRepoEval): true, // "review"
-	string(wikitypes.TypeBlog):     true,
-	string(wikitypes.TypeLog):      true,
-	string(wikitypes.TypeDigest):   true,
-	string(wikitypes.TypeDeepDive): true, // "research"
-}
-
 // RunWikiCheckOKF validates OKF v0.1 frontmatter compliance on all wiki .md files.
 // It reports two kinds of issues:
 //   - stray .md files at the type level (depth-2, should not exist)
@@ -200,12 +187,14 @@ func checkDateFormat(date, rel string) []checkutil.Issue {
 	return nil
 }
 
-// checkTypeValidity validates that the type field is a valid OKF v0.1 type.
+// checkTypeValidity validates that the type field is a valid wiki entry type.
+// The allowlist lives in wikitypes.EntryTypes; this checker must not keep a
+// second copy.
 func checkTypeValidity(typeVal, rel string) []checkutil.Issue {
 	if typeVal == "" {
 		return nil
 	}
-	if !validOKFTypes[typeVal] {
+	if !wikitypes.IsEntryType(typeVal) {
 		return []checkutil.Issue{{
 			File:     rel,
 			Severity: checkutil.SeverityError,
