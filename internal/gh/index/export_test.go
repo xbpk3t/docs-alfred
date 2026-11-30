@@ -62,13 +62,13 @@ func TestValidateConfigYAML_EmptyConfig(t *testing.T) {
 }
 
 func TestValidateConfigYAML_NoValidRepos(t *testing.T) {
-	// Config with entries but no valid GitHub URLs
+	// Config with entries but no parseable http(s) URLs.
 	err := ValidateConfigYAML([]byte(`- type: tool
   repo:
-    - url: https://example.com/not-github
+    - url: not-a-url
 `))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no valid GitHub repositories")
+	assert.Contains(t, err.Error(), "no valid source repositories")
 }
 
 func TestValidateConfigYAMLFile_NonExistent(t *testing.T) {
@@ -198,6 +198,8 @@ func TestLoadConfigReposFromDir_RenderError(t *testing.T) {
 
 func TestWriteConfigYAMLFromDir_InvalidOutputPath(t *testing.T) {
 	src := writeExportFixture(t)
-	_, err := WriteConfigYAMLFromDir(src, "/nonexistent-dir/gh.yml")
+	blocker := filepath.Join(t.TempDir(), "not-a-dir")
+	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0644))
+	_, err := WriteConfigYAMLFromDir(src, filepath.Join(blocker, "gh.yml"))
 	require.Error(t, err)
 }

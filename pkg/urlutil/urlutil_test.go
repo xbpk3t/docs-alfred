@@ -25,14 +25,18 @@ func TestGitHubOwnerRepo(t *testing.T) {
 
 func TestSourceRepo(t *testing.T) {
 	tests := []struct {
-		input string
-		host  string
-		owner string
-		name  string
-		ok    bool
+		input     string
+		host      string
+		namespace string
+		name      string
+		platform  Platform
+		ok        bool
 	}{
-		{input: "https://github.com/owner/repo.git/tree/main", host: "github.com", owner: "owner", name: "repo", ok: true},
-		{input: "https://gitlab.com/group/project/-/issues", host: "gitlab.com", owner: "group", name: "project", ok: true},
+		{input: "https://github.com/owner/repo.git/tree/main", host: "github.com", namespace: "owner", name: "repo", platform: PlatformGitHub, ok: true},
+		{input: "https://gitlab.com/group/project/-/issues", host: "gitlab.com", namespace: "group", name: "project", platform: PlatformGitLab, ok: true},
+		{input: "https://gitlab.com/group/subgroup/project/-/tree/main", host: "gitlab.com", namespace: "group/subgroup", name: "project", platform: PlatformGitLab, ok: true},
+		{input: "https://codeberg.org/wvhulle/bootvine", host: "codeberg.org", namespace: "wvhulle", name: "bootvine", platform: PlatformForgejo, ok: true},
+		{input: "https://gitea.com/gitea/gitea-mcp", host: "gitea.com", namespace: "gitea", name: "gitea-mcp", platform: PlatformGitea, ok: true},
 		{input: "https://example.com/owner/repo", ok: false},
 		{input: "https://github.com/search", ok: false},
 	}
@@ -45,8 +49,9 @@ func TestSourceRepo(t *testing.T) {
 				return
 			}
 			require.Equal(t, tt.host, repo.Host)
-			require.Equal(t, tt.owner, repo.Owner)
+			require.Equal(t, tt.namespace, repo.Namespace)
 			require.Equal(t, tt.name, repo.Name)
+			require.Equal(t, tt.platform, repo.Platform)
 			require.True(t, IsSourceRepo(tt.input))
 		})
 	}

@@ -390,7 +390,9 @@ func TestLoadFromFile_UnmarshalError(t *testing.T) {
 }
 
 func TestWriteCache_InvalidPath(t *testing.T) {
-	m := NewManager("/nonexistent/dir/path.yml", "https://example.com/gh.yml")
+	blocker := filepath.Join(t.TempDir(), "not-a-dir")
+	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0644))
+	m := NewManager(filepath.Join(blocker, "path.yml"), "https://example.com/gh.yml")
 	err := m.writeCache([]byte("data"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to write config cache")

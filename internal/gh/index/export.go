@@ -119,7 +119,7 @@ func ValidateConfigYAML(data []byte) error {
 		return errors.New("gh.yml has no config entries")
 	}
 	if len(configRepos.ToRepos()) == 0 {
-		return errors.New("gh.yml has no valid GitHub repositories")
+		return errors.New("gh.yml has no valid source repositories")
 	}
 
 	return nil

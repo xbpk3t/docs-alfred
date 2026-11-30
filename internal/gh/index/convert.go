@@ -2,7 +2,6 @@ package ghindex
 
 import (
 	"github.com/xbpk3t/docs-alfred/internal/gh/model/gh"
-	"github.com/xbpk3t/docs-alfred/pkg/urlutil"
 )
 
 // ToRepos converts ConfigRepos to flat Repos list.
@@ -71,6 +70,12 @@ func processAllSubRepos(repo *Repo) Repos {
 	return repos
 }
 
+// isValidSourceRepoURL accepts every http(s) URL in the curated repo list.
+// Catalog entries are intentional source/project links, so an unknown host
+// (self-hosted VCS, Savannah project page, …) must stay searchable instead of
+// being silently dropped.
 func isValidSourceRepoURL(url string) bool {
-	return urlutil.IsSourceRepo(url)
+	_, ok := ParseCatalogRef(url)
+
+	return ok
 }

@@ -89,6 +89,9 @@ func TestToRepos_GitLabWithNix(t *testing.T) {
 func TestIsValidSourceRepoURL(t *testing.T) {
 	assert.True(t, isValidSourceRepoURL("https://github.com/owner/repo"))
 	assert.True(t, isValidSourceRepoURL("https://gitlab.com/owner/repo"))
-	assert.False(t, isValidSourceRepoURL("https://example.com/owner/repo"))
+	assert.True(t, isValidSourceRepoURL("https://codeberg.org/owner/repo"))
+	assert.True(t, isValidSourceRepoURL("https://example.com/owner/repo"))
+	assert.True(t, isValidSourceRepoURL("https://www.gnu.org/software/ddrescue"))
 	assert.False(t, isValidSourceRepoURL("not-a-url"))
+	assert.False(t, isValidSourceRepoURL("ftp://example.com/owner/repo"))
 }

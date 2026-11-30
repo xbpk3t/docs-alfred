@@ -107,6 +107,10 @@ func TestNormalizeSearchQuery(t *testing.T) {
 		{"https://github.com/owner/repo.git", "owner/repo"},
 		{"https://github.com/owner/repo.git/tree/main", "owner/repo"},
 		{"github.com/owner/repo", "owner/repo"},
+		{"https://gitlab.com/kalilinux/packages/truecrack", "kalilinux/packages/truecrack"},
+		{"gitlab.com/gitlab-org/cli", "gitlab-org/cli"},
+		{"https://codeberg.org/wvhulle/bootvine", "wvhulle/bootvine"},
+		{"https://www.gnu.org/software/ddrescue/", "www.gnu.org/ddrescue"},
 		{"simple", "simple"},
 		{"", ""},
 	}
@@ -119,7 +123,33 @@ func TestNormalizeSearchQuery(t *testing.T) {
 
 func TestRepoNameFromFullName(t *testing.T) {
 	assert.Equal(t, "repo", repoNameFromFullName("owner/repo"))
+	assert.Equal(t, "truecrack", repoNameFromFullName("kalilinux/packages/truecrack"))
+	assert.Equal(t, "nvd", repoNameFromFullName("~khumba/nvd"))
 	assert.Equal(t, "full", repoNameFromFullName("full"))
+}
+
+func TestFilterReposNonGitHubCatalogEntries(t *testing.T) {
+	repos := Repos{
+		{Repo: gh.Repo{URL: "https://gitlab.com/kalilinux/packages/truecrack"}},
+		{Repo: gh.Repo{URL: "https://codeberg.org/wvhulle/bootvine"}},
+		{Repo: gh.Repo{URL: "https://www.gnu.org/software/ddrescue/"}},
+	}
+
+	for _, tt := range []struct {
+		query string
+		want  string
+	}{
+		{"truecrack", "kalilinux/packages/truecrack"},
+		{"packages/truecrack", "kalilinux/packages/truecrack"},
+		{"bootvine", "wvhulle/bootvine"},
+		{"ddrescue", "www.gnu.org/ddrescue"},
+	} {
+		t.Run(tt.query, func(t *testing.T) {
+			got := FilterRepos(repos, tt.query)
+			require.Len(t, got, 1)
+			assert.Equal(t, tt.want, FullName(got[0]))
+		})
+	}
 }
 
 func TestMatchRepo_NilRepo(t *testing.T) {

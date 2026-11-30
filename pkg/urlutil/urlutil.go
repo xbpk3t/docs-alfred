@@ -17,11 +17,37 @@ type GitHubRepo struct {
 	Name  string
 }
 
-// Repo identifies a hosted source-code repository by host, owner/group, and name.
+// Platform identifies the software family behind a source-code host. It is
+// used to pick the URL grammar, not to change display or fetching behavior.
+type Platform string
+
+// Supported source-code platforms.
+const (
+	PlatformGitHub  Platform = "github"
+	PlatformGitLab  Platform = "gitlab"
+	PlatformForgejo Platform = "forgejo"
+	PlatformGitea   Platform = "gitea"
+	PlatformUnknown Platform = "unknown"
+)
+
+// builtinSourceRepoHosts is the strict allowlist used by SourceRepo (and by
+// rss2nl's candidate classification). Catalog consumers that intentionally
+// accept curated project links use their own permissive parser instead.
+var builtinSourceRepoHosts = map[string]Platform{
+	"github.com":   PlatformGitHub,
+	"gitlab.com":   PlatformGitLab,
+	"codeberg.org": PlatformForgejo,
+	"gitea.com":    PlatformGitea,
+}
+
+// Repo identifies a hosted source-code repository by host, namespace, and
+// name. Namespace is the full owner/group path: "owner" on GitHub/Gitea,
+// "group/subgroup" on GitLab.
 type Repo struct {
-	Host  string
-	Owner string
-	Name  string
+	Host      string
+	Namespace string
+	Name      string
+	Platform  Platform
 }
 
 // Normalize canonicalizes a URL for comparison and persistence keys.
@@ -123,31 +149,69 @@ func DomainBlocked(domain string, blockedSet map[string]bool) bool {
 // GitHubOwnerRepo parses a github.com repository URL.
 func GitHubOwnerRepo(rawURL string) (GitHubRepo, bool) {
 	repo, ok := SourceRepo(rawURL)
-	if !ok || repo.Host != "github.com" {
+	if !ok || repo.Platform != PlatformGitHub {
 		return GitHubRepo{}, false
 	}
 
-	return GitHubRepo{Owner: repo.Owner, Name: repo.Name}, true
+	return GitHubRepo{Owner: repo.Namespace, Name: repo.Name}, true
 }
 
-// SourceRepo parses a supported source-code repository URL.
+// SourceRepo parses a supported source-code repository URL. Only the explicit
+// known-host allowlist is accepted; unknown hosts (including self-hosted VCS)
+// are left to catalog-specific parsers.
 func SourceRepo(rawURL string) (Repo, bool) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return Repo{}, false
 	}
 
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return Repo{}, false
+	}
+
 	host := strings.ToLower(u.Hostname())
-	if host != "github.com" && host != "gitlab.com" {
+	platform, ok := builtinSourceRepoHosts[host]
+	if !ok {
 		return Repo{}, false
 	}
 
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if platform == PlatformGitLab {
+		return parseGitLabRepo(host, parts)
+	}
+
+	// GitHub, Gitea and Forgejo all use /<owner>/<repo>; extra path segments
+	// (tree/blob/issues) do not change the repository identity.
 	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
 		return Repo{}, false
 	}
 
-	return Repo{Host: host, Owner: parts[0], Name: strings.TrimSuffix(parts[1], ".git")}, true
+	return Repo{
+		Host:      host,
+		Namespace: parts[0],
+		Name:      strings.TrimSuffix(parts[1], ".git"),
+		Platform:  platform,
+	}, true
+}
+
+// parseGitLabRepo parses GitLab's /<namespace>/<repo> grammar. GitLab allows
+// nested groups, and page URLs insert a "/-/" separator before subpaths.
+func parseGitLabRepo(host string, parts []string) (Repo, bool) {
+	if i := slices.Index(parts, "-"); i >= 0 {
+		parts = parts[:i]
+	}
+	if len(parts) < 2 {
+		return Repo{}, false
+	}
+
+	name := strings.TrimSuffix(parts[len(parts)-1], ".git")
+	namespace := strings.Join(parts[:len(parts)-1], "/")
+	if name == "" || namespace == "" {
+		return Repo{}, false
+	}
+
+	return Repo{Host: host, Namespace: namespace, Name: name, Platform: PlatformGitLab}, true
 }
 
 // IsSourceRepo returns true for supported source-code repository URLs.

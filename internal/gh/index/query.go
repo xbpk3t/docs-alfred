@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/samber/lo"
-	"github.com/xbpk3t/docs-alfred/pkg/urlutil"
 )
 
 type repoMatch struct {
@@ -57,11 +56,17 @@ func normalizeSearchQuery(query string) string {
 	if query == "" {
 		return ""
 	}
-	if repo, ok := urlutil.GitHubOwnerRepo(query); ok {
-		return strings.ToLower(repo.Owner + "/" + repo.Name)
+	if strings.HasPrefix(query, "http://") || strings.HasPrefix(query, "https://") {
+		if ref, ok := ParseCatalogRef(query); ok {
+			return strings.ToLower(ref.Title)
+		}
 	}
-	if repo, ok := urlutil.GitHubOwnerRepo("https://" + query); ok {
-		return strings.ToLower(repo.Owner + "/" + repo.Name)
+	// Accept scheme-less host/path queries (github.com/owner/repo) without
+	// treating a bare owner/repo path as a host.
+	if host, _, found := strings.Cut(query, "/"); found && strings.Contains(host, ".") {
+		if ref, ok := ParseCatalogRef("https://" + query); ok {
+			return strings.ToLower(ref.Title)
+		}
 	}
 
 	return strings.TrimSuffix(query, ".git")
@@ -105,10 +110,9 @@ func matchRepo(repo *Repo, query string) (int, bool) {
 }
 
 func repoNameFromFullName(fullName string) string {
-	_, name, found := strings.Cut(fullName, "/")
-	if !found {
-		return fullName
+	if i := strings.LastIndex(fullName, "/"); i >= 0 {
+		return fullName[i+1:]
 	}
 
-	return name
+	return fullName
 }

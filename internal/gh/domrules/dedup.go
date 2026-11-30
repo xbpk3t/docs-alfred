@@ -206,15 +206,23 @@ func groupURLDuplicates(repos ghindex.Repos, targetDir string) *DuplicateReport 
 }
 
 // ghRepoURLKey returns a canonical key used to detect that two gh repo URLs
-// refer to the same repository. For GitHub URLs it is the lowercase
-// owner/name; anything else is normalized per the shared URL dedup rules
-// (trailing slash, case, fragments, tracking params, …).
+// refer to the same repository. GitHub keeps the historical owner/name key
+// (tests and reports depend on it); other parsed hosts add the host so two
+// same-named repositories on different platforms never collapse into one.
+// Project pages without a parsed namespace fall back to shared URL dedup.
 func ghRepoURLKey(rawURL string) string {
-	if repo, ok := urlutil.GitHubOwnerRepo(rawURL); ok {
-		return strings.ToLower(repo.Owner + "/" + repo.Name)
+	ref, ok := ghindex.ParseCatalogRef(rawURL)
+	if !ok {
+		return urlutil.NormalizeForDedup(rawURL)
+	}
+	if ref.Namespace == "" {
+		return urlutil.NormalizeForDedup(rawURL)
+	}
+	if ref.Platform == urlutil.PlatformGitHub {
+		return strings.ToLower(ref.Namespace + "/" + ref.Name)
 	}
 
-	return urlutil.NormalizeForDedup(rawURL)
+	return strings.ToLower(ref.Host + "/" + ref.Namespace + "/" + ref.Name)
 }
 
 func parseDomainFiles(targetDir string) ([]parsedItem, error) {

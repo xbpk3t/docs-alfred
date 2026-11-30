@@ -13,8 +13,12 @@ func TestRepo_FullName(t *testing.T) {
 		url  string
 		want string
 	}{
-		{"valid", "https://github.com/owner/repo", "owner/repo"},
-		{"invalid", "https://example.com/a/b", ""},
+		{"github", "https://github.com/owner/repo", "owner/repo"},
+		{"gitlab nested", "https://gitlab.com/kalilinux/packages/truecrack", "kalilinux/packages/truecrack"},
+		{"codeberg", "https://codeberg.org/wvhulle/bootvine", "wvhulle/bootvine"},
+		{"gitea", "https://gitea.com/gitea/gitea-mcp", "gitea/gitea-mcp"},
+		{"generic project page", "https://www.gnu.org/software/ddrescue/", "www.gnu.org/ddrescue"},
+		{"unknown host", "https://example.com/a/b", "example.com/b"},
 		{"empty", "", ""},
 	}
 	for _, tt := range tests {

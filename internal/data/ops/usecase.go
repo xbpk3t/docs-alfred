@@ -9,6 +9,7 @@ import (
 	data "github.com/xbpk3t/docs-alfred/internal/gh/domrules"
 	"github.com/xbpk3t/docs-alfred/internal/gh/ghcheck"
 	"github.com/xbpk3t/docs-alfred/internal/gh/goods"
+	ghindex "github.com/xbpk3t/docs-alfred/internal/gh/index"
 	"github.com/xbpk3t/docs-alfred/internal/gh/schema"
 	"github.com/xbpk3t/docs-alfred/pkg/checkutil"
 	"github.com/xbpk3t/docs-alfred/pkg/schemacheck"
@@ -83,8 +84,15 @@ func runDomainCheckWithOptions(domain data.DataDomain, opts *domainCheckOptions)
 		if err != nil {
 			return nil, err
 		}
+		// Per-item host check stays a warning: self-hosted and project-page
+		// URLs are intentional in the curated catalog, so they must not fail
+		// the check or disappear from Alfred.
+		warnings, err := ghindex.CheckCatalogRepoURLs(opts.path)
+		if err != nil {
+			return nil, err
+		}
 
-		return &DomainCheckResult{Issues: result.Issues}, nil
+		return &DomainCheckResult{Issues: append(result.Issues, warnings...)}, nil
 	case data.CheckDiarySchema:
 		issues, err := schemacheck.CheckDirectory(opts.path, "diary", schema.Diary, opts.includeHidden)
 		if err != nil {

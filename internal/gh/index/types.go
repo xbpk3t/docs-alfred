@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/xbpk3t/docs-alfred/internal/gh/model/gh"
-	"github.com/xbpk3t/docs-alfred/pkg/urlutil"
 )
 
 // Repo is the enriched repository type: the schema-generated data model
@@ -48,12 +47,12 @@ func FullName(repo *Repo) string {
 	if repo == nil {
 		return ""
 	}
-	r, ok := urlutil.GitHubOwnerRepo(repo.URL)
+	ref, ok := ParseCatalogRef(repo.URL)
 	if !ok {
 		return ""
 	}
 
-	return r.Owner + "/" + r.Name
+	return ref.Title
 }
 
 func GetDes(repo *Repo) string {

@@ -29,7 +29,7 @@ func newRootCmd() *cobra.Command {
 
 	rootCmd := &cobra.Command{
 		Use:   "gh-alfred",
-		Short: "Alfred GitHub repo search and cache sync",
+		Short: "Alfred source repo search and cache sync",
 	}
 
 	output.FormatFlag(rootCmd, &format, output.FormatText, []string{output.FormatText, output.FormatJSON}, "Output format: text or json")
@@ -50,7 +50,7 @@ func newSearchCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "search [query]",
-		Short: "Search GitHub repositories from remote gh.yml for Alfred",
+		Short: "Search source repositories from remote gh.yml for Alfred",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			query := ""

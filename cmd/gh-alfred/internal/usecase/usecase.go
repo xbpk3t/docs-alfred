@@ -21,7 +21,7 @@ type SearchResult struct {
 	Repos ghindex.Repos
 }
 
-// RunSearch searches GitHub repositories from remote gh.yml.
+// RunSearch searches source repositories from remote gh.yml.
 func RunSearch(input SearchInput) (*SearchResult, error) {
 	manager := ghindex.NewManager(input.CachePath, input.ConfigURL)
 

@@ -72,6 +72,22 @@ func TestFormatAlfredItemsBuildsRepoAndDocActions(t *testing.T) {
 	assert.NotContains(t, items[1].Mods, "alt")
 }
 
+func TestFormatAlfredItemsNonGitHubCatalogEntries(t *testing.T) {
+	useTempRepoIconCache(t)
+	repos := ghindex.Repos{
+		{Repo: gh.Repo{URL: "https://gitlab.com/kalilinux/packages/truecrack"}},
+		{Repo: gh.Repo{URL: "https://codeberg.org/wvhulle/bootvine"}},
+	}
+
+	items := FormatAlfredItems(repos, "https://docs.lucc.dev/", "")
+	require.Len(t, items, 2)
+
+	assert.Equal(t, "kalilinux/packages/truecrack", items[0].Title)
+	assert.Equal(t, "wvhulle/bootvine", items[1].Title)
+	assert.Equal(t, "https://gitlab.com/kalilinux/packages/truecrack", items[0].Arg)
+	assert.Equal(t, "https://codeberg.org/wvhulle/bootvine", items[1].Arg)
+}
+
 func TestFormatAlfredItemsAddsGitHubSearchFallbackForQueries(t *testing.T) {
 	useTempRepoIconCache(t)
 	repos := ghindex.Repos{{Repo: gh.Repo{URL: "https://github.com/acme/tool"}}}
