@@ -30,7 +30,7 @@ This command:
 1. Detects the agent runtime (Claude Code or Codex) from environment, or uses --agent
 2. Resolves and parses the session transcript
 3. AI classifies content to determine topic path
-4. Writes to wiki/<topic>/YYYY-MM-DD-semantic-title.md`,
+4. Writes to wiki/<tag>/<type>/YYYY-MM-DD-semantic-title.md`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			projectDir := internal.GetProjectDir()
 

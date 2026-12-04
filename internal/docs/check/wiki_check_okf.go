@@ -29,11 +29,9 @@ type wikiFrontmatter struct {
 }
 
 // RunWikiCheckOKF validates OKF v0.1 frontmatter compliance on all wiki .md files.
-// It reports two kinds of issues:
-//   - stray .md files at the type level (depth-2, only fixed-name artifacts
-//     such as log.md may live there)
-//   - OKF frontmatter violations at the artifact level (depth-2 log.md) and
-//     the topic level (depth-3)
+// Entries live flat at <tag>/<type>/file.md, so depth-2 files are validated as
+// OKF entries (log.md included, via its artifact binding). Depth-3+ dirs are
+// free-form sub-groupings (mihomo/, qa-grok/, …) and are not checked.
 func RunWikiCheckOKF(wikiRoot string) ([]checkutil.Issue, error) {
 	var issues []checkutil.Issue
 	err := filepath.WalkDir(wikiRoot, func(path string, d fs.DirEntry, walkErr error) error {
@@ -79,18 +77,11 @@ func RunWikiCheckOKF(wikiRoot string) ([]checkutil.Issue, error) {
 
 		switch depth {
 		case 2:
-			// Stray .md file at type level — structural violation.
-			issues = append(issues, checkutil.Issue{
-				File:     rel,
-				Severity: checkutil.SeverityError,
-				Message:  "stray .md file at type level: " + rel,
-			})
-		case 3:
-			// Topic-level file — check OKF v0.1 frontmatter compliance.
+			// Type-level entry — check OKF v0.1 frontmatter compliance.
 			issues = append(issues, checkFile(path, rel)...)
 		default:
-			// Depth 0/1 (pipeline artifacts, category-level rogue) and 4+
-			// nested subdirs (transcript/research/qa etc.) — skip.
+			// Depth 0/1 (pipeline artifacts, category-level rogue) and 3+
+			// free-form sub-groupings — skip.
 		}
 
 		return nil

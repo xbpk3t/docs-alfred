@@ -21,7 +21,7 @@ func TestRunWikiCheckOKF(t *testing.T) {
 	}{
 		{
 			name: "valid minimal frontmatter at topic level",
-			rel:  "folder/type/topic/test.md",
+			rel:  "folder/type/test.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -34,7 +34,7 @@ body
 		},
 		{
 			name: "optional session and model fields allowed",
-			rel:  "folder/type/topic/with-session.md",
+			rel:  "folder/type/with-session.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -49,7 +49,7 @@ body
 		},
 		{
 			name: "optional session without model allowed",
-			rel:  "folder/type/topic/session-only.md",
+			rel:  "folder/type/session-only.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -63,7 +63,7 @@ body
 		},
 		{
 			name: "optional issue field allowed",
-			rel:  "folder/type/topic/with-issue.md",
+			rel:  "folder/type/with-issue.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -79,7 +79,7 @@ body
 		},
 		{
 			name: "optional score field allowed",
-			rel:  "folder/type/topic/with-score.md",
+			rel:  "folder/type/with-score.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -95,7 +95,7 @@ body
 		},
 		{
 			name: "optional issue and project fields allowed",
-			rel:  "folder/type/topic/with-issue.md",
+			rel:  "folder/type/with-issue.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -112,7 +112,7 @@ body
 		},
 		{
 			name: "no frontmatter at all",
-			rel:  "folder/type/topic/plain.md",
+			rel:  "folder/type/plain.md",
 			content: `hello world
 
 some content
@@ -122,7 +122,7 @@ some content
 		},
 		{
 			name: "single opener only",
-			rel:  "folder/type/topic/no-close.md",
+			rel:  "folder/type/no-close.md",
 			content: `---
 
 content without closing
@@ -132,7 +132,7 @@ content without closing
 		},
 		{
 			name: "missing type field",
-			rel:  "folder/type/topic/no-type.md",
+			rel:  "folder/type/no-type.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -144,7 +144,7 @@ source: src
 		},
 		{
 			name: "invalid type value",
-			rel:  "folder/type/topic/bad-type.md",
+			rel:  "folder/type/bad-type.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -157,7 +157,7 @@ type: foobar
 		},
 		{
 			name: "missing title",
-			rel:  "folder/type/topic/no-title.md",
+			rel:  "folder/type/no-title.md",
 			content: `---
 title: ""
 date: 2026-06-17
@@ -170,7 +170,7 @@ type: research
 		},
 		{
 			name: "missing date no field",
-			rel:  "folder/type/topic/no-date.md",
+			rel:  "folder/type/no-date.md",
 			content: `---
 title: T
 source: src
@@ -182,7 +182,7 @@ type: research
 		},
 		{
 			name: "bad date format",
-			rel:  "folder/type/topic/bad-date.md",
+			rel:  "folder/type/bad-date.md",
 			content: `---
 title: T
 date: "2026/03/30"
@@ -195,7 +195,7 @@ type: research
 		},
 		{
 			name: "missing source is valid",
-			rel:  "folder/type/topic/no-source.md",
+			rel:  "folder/type/no-source.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -232,7 +232,7 @@ body
 		},
 		{
 			name: "empty frontmatter three missing fields",
-			rel:  "folder/type/topic/empty-fm.md",
+			rel:  "folder/type/empty-fm.md",
 			content: `---
 ---
 `,
@@ -240,7 +240,7 @@ body
 			checkMsgs:  []string{"title", "date", "type"},
 		},
 		{
-			name: "stray depth-2 file flagged",
+			name: "type-level entry is validated as content",
 			rel:  "folder/type/stray.md",
 			content: `---
 title: T
@@ -250,8 +250,14 @@ type: research
 ---
 body
 `,
-			wantIssues: 1,
-			checkMsgs:  []string{"stray .md file at type level"},
+			wantIssues: 0,
+		},
+		{
+			name: "depth-3 sub-grouping md skipped",
+			rel:  "folder/type/qa-grok/01-golang.md",
+			content: `no frontmatter at all
+`,
+			wantIssues: 0,
 		},
 		{
 			name: "summary.md must be type digest",
@@ -309,7 +315,7 @@ body
 		},
 		{
 			name: "nested blog dir skipped (blog moved out of wiki)",
-			rel:  "folder/type/topic/blog/2026-06-17-post.md",
+			rel:  "folder/type/blog/2026-06-17-post.md",
 			content: `---
 title: B
 date: 2026-06-17
@@ -322,7 +328,7 @@ body
 		},
 		{
 			name: "deeply nested non-blog dir skipped",
-			rel:  "folder/type/topic/nested/twitter/scratch.md",
+			rel:  "folder/type/nested/twitter/scratch.md",
 			content: `---
 title: B
 date: 2026-06-17
@@ -392,7 +398,7 @@ body
 		},
 		{
 			name: "walk error unreadable file",
-			rel:  "folder/type/topic/unreadable.md",
+			rel:  "folder/type/unreadable.md",
 			content: `---
 title: T
 date: 2026-06-17
@@ -422,8 +428,12 @@ type: research
 			root := t.TempDir()
 			writeTestFile(t, root, tt.rel, tt.content)
 
-			// For the unreadable test case, remove read permissions.
+			// For the unreadable test case, remove read permissions. Root can
+			// read anything, so the case is meaningless there.
 			if strings.Contains(tt.name, "unreadable") {
+				if os.Geteuid() == 0 {
+					t.Skip("chmod 000 is not effective as root")
+				}
 				fullPath := filepath.Join(root, tt.rel)
 				require.NoError(t, os.Chmod(fullPath, 0o000))
 				t.Cleanup(func() { _ = os.Chmod(fullPath, 0o600) })
@@ -444,7 +454,7 @@ type: research
 		for _, tc := range allTypeCases {
 			content := "---\ntitle: T\ndate: 2026-06-17\nsource: src\ntype: " + tc.typ + "\n---\nbody\n"
 			// log.md is the type-level aggregate, so it lives one level up.
-			rel := "folder/type/topic/" + tc.typ + ".md"
+			rel := "folder/type/" + tc.typ + ".md"
 			if tc.typ == "log" {
 				rel = "folder/type/log.md"
 			}
@@ -460,7 +470,7 @@ type: research
 			t.Run(typ, func(t *testing.T) {
 				root := t.TempDir()
 				content := "---\ntitle: T\ndate: 2026-06-17\nsource: src\ntype: " + typ + "\n---\nbody\n"
-				writeTestFile(t, root, "folder/type/topic/"+typ+".md", content)
+				writeTestFile(t, root, "folder/type/"+typ+".md", content)
 				issues, err := RunWikiCheckOKF(root)
 				require.NoError(t, err)
 				require.Len(t, issues, 1)
@@ -589,8 +599,8 @@ func TestSlashRelError(t *testing.T) {
 func TestCheckFileFrontmatterParseError(t *testing.T) {
 	// Create a file with invalid frontmatter that causes parse error
 	root := t.TempDir()
-	// A file at depth 3 with content that frontmatter.Parse can't handle
-	writeTestFile(t, root, "cat/type/topic/bad.md", "no frontmatter here")
+	// A type-level file whose frontmatter.Parse can't handle the content.
+	writeTestFile(t, root, "cat/type/bad.md", "no frontmatter here")
 
 	issues, err := RunWikiCheckOKF(root)
 	require.NoError(t, err)

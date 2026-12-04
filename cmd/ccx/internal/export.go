@@ -512,12 +512,24 @@ func determineOutputPath(input *ExportInput, title, topicPath string) string {
 		}
 	}
 
-	// Add topic path if available
-	if topicPath != "" {
-		baseDir = filepath.Join(baseDir, topicPath)
+	// Entries live flat at <tag>/<type>/; the classified topicPath is
+	// <tag>/<type>/<topic>, so drop its leaf before joining.
+	if typePath := typePathOf(topicPath); typePath != "" {
+		baseDir = filepath.Join(baseDir, typePath)
 	}
 
 	return filepath.Join(baseDir, filename)
+}
+
+// typePathOf returns the <tag>/<type> prefix of a <tag>/<type>/<topic> path.
+// Anything that does not have at least two segments yields "".
+func typePathOf(topicPath string) string {
+	parts := strings.Split(strings.Trim(topicPath, "/"), "/")
+	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+
+	return parts[0] + "/" + parts[1]
 }
 
 func truncateRunes(value string, limit int) string {

@@ -112,10 +112,10 @@ func TestNormalizeTopicPath(t *testing.T) {
 	}
 
 	tests := []struct {
-		name      string
-		topicPath string
-		wantOK    string
-		wantErr   bool
+		name       string
+		topicPath  string
+		wantOK     string
+		wantErr    bool
 		wantErrMsg string
 	}{
 		{
@@ -144,9 +144,9 @@ func TestNormalizeTopicPath(t *testing.T) {
 			wantErr:   true,
 		},
 		{
-			name:      "unsafe path",
-			topicPath: "../escape",
-			wantErr:   true,
+			name:       "unsafe path",
+			topicPath:  "../escape",
+			wantErr:    true,
 			wantErrMsg: "unsafe",
 		},
 		{
@@ -163,10 +163,10 @@ func TestNormalizeTopicPath(t *testing.T) {
 			if tt.wantErr {
 				require.Error(t, err)
 				if tt.wantErr && tt.wantErrMsg != "" {
-				require.Contains(t, err.Error(), tt.wantErrMsg)
-			} else if tt.wantErr {
-				require.Error(t, err)
-			}
+					require.Contains(t, err.Error(), tt.wantErrMsg)
+				} else if tt.wantErr {
+					require.Error(t, err)
+				}
 				return
 			}
 
@@ -215,4 +215,27 @@ func TestExtractUserMessages(t *testing.T) {
 			require.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestDetermineOutputPath_DropsTopicSegment(t *testing.T) {
+	input := &ExportInput{WikiRoot: "/wiki"}
+
+	got := determineOutputPath(input, "title", "AI/agent/model-routing")
+
+	require.Regexp(t, `^/wiki/AI/agent/\d{4}-\d{2}-\d{2}-title\.md$`, got)
+}
+
+func TestDetermineOutputPath_EmptyTopicPathWritesRoot(t *testing.T) {
+	input := &ExportInput{WikiRoot: "/wiki"}
+
+	got := determineOutputPath(input, "title", "")
+
+	require.Regexp(t, `^/wiki/\d{4}-\d{2}-\d{2}-title\.md$`, got)
+}
+
+func TestTypePathOf(t *testing.T) {
+	require.Equal(t, "AI/agent", typePathOf("AI/agent/model-routing"))
+	require.Equal(t, "AI/agent", typePathOf("/AI/agent/model-routing/"))
+	require.Equal(t, "", typePathOf("AI"))
+	require.Equal(t, "", typePathOf(""))
 }
