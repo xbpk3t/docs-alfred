@@ -282,7 +282,7 @@ body
 		},
 		{
 			name: "log.md must be type log",
-			rel:  "folder/type/topic/log.md",
+			rel:  "folder/type/log.md",
 			content: `---
 title: L
 date: 2026-06-17
@@ -292,11 +292,11 @@ type: research
 body
 `,
 			wantIssues: 1,
-			checkMsgs:  []string{"type does not match file: folder/type/topic/log.md must have type=log (got research)"},
+			checkMsgs:  []string{"type does not match file: folder/type/log.md must have type=log (got research)"},
 		},
 		{
 			name: "log.md with type log passes",
-			rel:  "folder/type/topic/log.md",
+			rel:  "folder/type/log.md",
 			content: `---
 title: L
 date: 2026-06-17
@@ -359,15 +359,26 @@ body
 			checkMsgs:  []string{"summary.md only allowed at <tag>/<type>/<topic>/"},
 		},
 		{
-			name: "log.md outside depth 3 not allowed",
-			rel:  "folder/type/topic/nested/log.md",
+			name: "log.md outside depth 2 not allowed (topic level)",
+			rel:  "folder/type/topic/log.md",
 			content: `---
-type: research
+type: log
 ---
 body
 `,
 			wantIssues: 1,
-			checkMsgs:  []string{"log.md only allowed at <tag>/<type>/<topic>/"},
+			checkMsgs:  []string{"log.md only allowed at <tag>/<type>/"},
+		},
+		{
+			name: "log.md outside depth 2 not allowed (nested)",
+			rel:  "folder/type/topic/nested/log.md",
+			content: `---
+type: log
+---
+body
+`,
+			wantIssues: 1,
+			checkMsgs:  []string{"log.md only allowed at <tag>/<type>/"},
 		},
 		{
 			name: "transcript artifact dir skipped even with bad file",
@@ -432,7 +443,12 @@ type: research
 		root := t.TempDir()
 		for _, tc := range allTypeCases {
 			content := "---\ntitle: T\ndate: 2026-06-17\nsource: src\ntype: " + tc.typ + "\n---\nbody\n"
-			writeTestFile(t, root, "folder/type/topic/"+tc.typ+".md", content)
+			// log.md is the type-level aggregate, so it lives one level up.
+			rel := "folder/type/topic/" + tc.typ + ".md"
+			if tc.typ == "log" {
+				rel = "folder/type/log.md"
+			}
+			writeTestFile(t, root, rel, content)
 		}
 		issues, err := RunWikiCheckOKF(root)
 		require.NoError(t, err)

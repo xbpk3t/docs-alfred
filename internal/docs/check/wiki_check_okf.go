@@ -30,8 +30,10 @@ type wikiFrontmatter struct {
 
 // RunWikiCheckOKF validates OKF v0.1 frontmatter compliance on all wiki .md files.
 // It reports two kinds of issues:
-//   - stray .md files at the type level (depth-2, should not exist)
-//   - OKF frontmatter violations at the topic level (depth-3)
+//   - stray .md files at the type level (depth-2, only fixed-name artifacts
+//     such as log.md may live there)
+//   - OKF frontmatter violations at the artifact level (depth-2 log.md) and
+//     the topic level (depth-3)
 func RunWikiCheckOKF(wikiRoot string) ([]checkutil.Issue, error) {
 	var issues []checkutil.Issue
 	err := filepath.WalkDir(wikiRoot, func(path string, d fs.DirEntry, walkErr error) error {
@@ -56,15 +58,22 @@ func RunWikiCheckOKF(wikiRoot string) ([]checkutil.Issue, error) {
 		depth := strings.Count(rel, "/")
 		base := d.Name()
 
-		// Fixed-name per-topic artifacts (summary.md / log.md) are only legal
-		// at exactly <tag>/<type>/<topic>/ (their declared depth). Anywhere
-		// else is a structural violation, not validated as content.
-		if art, ok := topicArtifacts[base]; ok && depth != art.depth {
-			issues = append(issues, checkutil.Issue{
-				File:     rel,
-				Severity: checkutil.SeverityError,
-				Message:  fmt.Sprintf("%s only allowed at <tag>/<type>/<topic>/: %s", base, rel),
-			})
+		// Fixed-name artifacts (summary.md / log.md) are only legal at the one
+		// depth they aggregate at: log.md is the type-level (depth-2) log,
+		// summary.md stays per-topic (depth-3). Anywhere else is a structural
+		// violation, not validated as content; at the right depth it is checked
+		// like any other entry.
+		if art, ok := topicArtifacts[base]; ok {
+			if depth != art.depth {
+				issues = append(issues, checkutil.Issue{
+					File:     rel,
+					Severity: checkutil.SeverityError,
+					Message:  fmt.Sprintf("%s only allowed at %s: %s", base, art.loc, rel),
+				})
+				return nil
+			}
+			issues = append(issues, checkFile(path, rel)...)
+
 			return nil
 		}
 
@@ -205,18 +214,20 @@ func checkTypeValidity(typeVal, rel string) []checkutil.Issue {
 	return nil
 }
 
-// topicArtifact is a fixed-name per-topic file: the only depth it may live at.
+// topicArtifact is a fixed-name aggregate file: the single depth it may live
+// at, plus the human-readable form of that location for error messages.
 // The frontmatter type binding (name→OKF type) lives in
 // wikitypes.ArtifactTypeFor, shared with the write layer; only the structural
 // placement depth is a checker concern, so an artifact's depth can't drift
 // from its placement rule. The map keys on the same shared names.
 type topicArtifact struct {
 	depth int
+	loc   string
 }
 
 var topicArtifacts = map[string]topicArtifact{
-	wikitypes.SummaryFile: {depth: 3},
-	wikitypes.LogFile:     {depth: 3},
+	wikitypes.SummaryFile: {depth: 3, loc: "<tag>/<type>/<topic>/"},
+	wikitypes.LogFile:     {depth: 2, loc: "<tag>/<type>/"},
 }
 
 // expectedTypeFor returns the frontmatter type the file's name/location
