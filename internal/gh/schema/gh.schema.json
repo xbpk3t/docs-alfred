@@ -64,9 +64,6 @@
         "des": { "type": ["string", "null"] },
         "score": { "type": "integer", "minimum": 0, "maximum": 5 },
         "url": { "type": "string", "pattern": "^https?://" }
-      },
-      "dependentRequired": {
-        "tpc": ["url"]
       }
     },
 
