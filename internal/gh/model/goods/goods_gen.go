@@ -17,11 +17,16 @@ type Record struct {
 	// Score corresponds to the JSON schema field "score".
 	Score *int `json:"score,omitempty,omitzero" yaml:"score,omitempty" mapstructure:"score,omitempty"`
 
+	// Tpc corresponds to the JSON schema field "tpc".
+	Tpc RecordTpc `json:"tpc,omitempty,omitzero" yaml:"tpc,omitempty" mapstructure:"tpc,omitempty"`
+
 	// URL corresponds to the JSON schema field "url".
 	URL *string `json:"url,omitempty,omitzero" yaml:"url,omitempty" mapstructure:"url,omitempty"`
 }
 
 type RecordDes *string
+
+type RecordTpc *string
 
 // 商品项；key 严格枚举（additionalProperties false），行必有 name；endDate/endPrice/isUsing
 // 均为可选生命周期字段

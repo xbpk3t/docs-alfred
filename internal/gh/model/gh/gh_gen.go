@@ -18,11 +18,16 @@ type Record struct {
 	// Score corresponds to the JSON schema field "score".
 	Score *int `json:"score,omitempty,omitzero" yaml:"score,omitempty" mapstructure:"score,omitempty"`
 
+	// Tpc corresponds to the JSON schema field "tpc".
+	Tpc RecordTpc `json:"tpc,omitempty,omitzero" yaml:"tpc,omitempty" mapstructure:"tpc,omitempty"`
+
 	// URL corresponds to the JSON schema field "url".
 	URL *string `json:"url,omitempty,omitzero" yaml:"url,omitempty" mapstructure:"url,omitempty"`
 }
 
 type RecordDes *string
+
+type RecordTpc *string
 
 type Repo struct {
 	// Des corresponds to the JSON schema field "des".
