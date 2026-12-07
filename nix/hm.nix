@@ -9,6 +9,7 @@ let
     "data-cli"
     "devtools"
     "docs-cli"
+    "dots"
     "gh-alfred"
     "linear2nl"
     "pwgen"

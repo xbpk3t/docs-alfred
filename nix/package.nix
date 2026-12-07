@@ -12,6 +12,7 @@ buildGoModule {
     "cmd/data-cli"
     "cmd/devtools"
     "cmd/docs-cli"
+    "cmd/dots"
     "cmd/gh-alfred"
     "cmd/linear2nl"
     "cmd/pwgen"
