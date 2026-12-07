@@ -22,11 +22,11 @@ func (k TopicKey) String() string {
 
 // Record is the subset of a data/gh topic-level record that dots adr prints.
 type Record struct {
+	Score *int   `json:"score,omitempty"`
 	Date  string `json:"date"`
 	Tpc   string `json:"tpc,omitempty"`
 	Des   string `json:"des,omitempty"`
 	URL   string `json:"url,omitempty"`
-	Score *int   `json:"score,omitempty"`
 }
 
 // Topic is a data/gh topic plus the nix short names its repo entries expose.
@@ -257,7 +257,7 @@ func deref[T ~*string](p T) string {
 		return ""
 	}
 
-	return string(*p)
+	return *p
 }
 
 func containsString(list []string, s string) bool {

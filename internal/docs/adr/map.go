@@ -13,11 +13,11 @@ import (
 
 // Map is the dots-side L1 ADR map (.github/workspace/adr-map.yml).
 type Map struct {
-	Version  int      `yaml:"version"`
 	Defaults Defaults `yaml:"defaults"`
 	Scope    []string `yaml:"scope"`
 	Rules    []Rule   `yaml:"rules"`
 	Exclude  []string `yaml:"exclude"`
+	Version  int      `yaml:"version"`
 }
 
 // Defaults supplies tag/type for bare topic names in rules.
@@ -65,35 +65,49 @@ func (m *Map) Validate() error {
 	if len(m.Scope) == 0 {
 		return fmt.Errorf("scope is empty")
 	}
-	for _, g := range m.Scope {
-		if err := validateGlob(g); err != nil {
-			return fmt.Errorf("scope %q: %w", g, err)
-		}
+	if err := validateGlobs(m.Scope); err != nil {
+		return fmt.Errorf("scope %w", err)
 	}
 	if len(m.Rules) == 0 {
 		return fmt.Errorf("rules is empty")
 	}
 	for i, r := range m.Rules {
-		if len(r.Paths) == 0 {
-			return fmt.Errorf("rules[%d].paths is empty", i)
-		}
-		if len(r.Topics) == 0 {
-			return fmt.Errorf("rules[%d].topics is empty", i)
-		}
-		for _, g := range r.Paths {
-			if err := validateGlob(g); err != nil {
-				return fmt.Errorf("rules[%d].paths %q: %w", i, g, err)
-			}
-		}
-		for _, t := range r.Topics {
-			if _, err := ResolveTopic(t, m.Defaults); err != nil {
-				return fmt.Errorf("rules[%d].topics: %w", i, err)
-			}
+		if err := validateRule(r, m.Defaults); err != nil {
+			return fmt.Errorf("rules[%d]: %w", i, err)
 		}
 	}
 	for _, g := range m.Exclude {
 		if err := validateGlob(g); err != nil {
 			return fmt.Errorf("exclude %q: %w", g, err)
+		}
+	}
+
+	return nil
+}
+
+func validateGlobs(globs []string) error {
+	for _, g := range globs {
+		if err := validateGlob(g); err != nil {
+			return fmt.Errorf("%q: %w", g, err)
+		}
+	}
+
+	return nil
+}
+
+func validateRule(r Rule, d Defaults) error {
+	if len(r.Paths) == 0 {
+		return fmt.Errorf("paths is empty")
+	}
+	if len(r.Topics) == 0 {
+		return fmt.Errorf("topics is empty")
+	}
+	if err := validateGlobs(r.Paths); err != nil {
+		return fmt.Errorf("paths %w", err)
+	}
+	for _, t := range r.Topics {
+		if _, err := ResolveTopic(t, d); err != nil {
+			return fmt.Errorf("topics: %w", err)
 		}
 	}
 

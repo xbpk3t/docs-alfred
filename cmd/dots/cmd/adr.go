@@ -60,17 +60,8 @@ func runAdr(cmd *cobra.Command, args []string, flags *adrFlags) error {
 		return err
 	}
 
-	modes := 0
-	for _, set := range []bool{flags.list, flags.check, len(flags.fromPath) > 0, len(flags.pkgs) > 0, len(args) > 0} {
-		if set {
-			modes++
-		}
-	}
-	if modes > 1 {
-		return fmt.Errorf("choose exactly one of: TOPIC..., --from-path, --pkg, --list, --check")
-	}
-	if modes == 0 {
-		flags.list = true
+	if modeErr := checkAdrModes(flags, args); modeErr != nil {
+		return modeErr
 	}
 
 	requireDots := flags.check || len(flags.fromPath) > 0 || (flags.list && flags.mapPath == "")
@@ -93,63 +84,13 @@ func runAdr(cmd *cobra.Command, args []string, flags *adrFlags) error {
 
 	switch {
 	case flags.check:
-		m, err := loadMap(flags, dotsRoot)
-		if err != nil {
-			return err
-		}
-		res, err := adr.Check(dotsRoot, m, cat)
-		if err != nil {
-			return err
-		}
-		if err := writeCheck(format, res); err != nil {
-			return err
-		}
-		if !res.OK {
-			return fmt.Errorf("adr check failed: %d error(s)", len(res.Errors))
-		}
-		return nil
-
+		return runAdrCheck(flags, format, dotsRoot, cat)
 	case flags.list:
-		m, err := loadMap(flags, dotsRoot)
-		if err != nil {
-			return err
-		}
-		res, err := adr.BuildList(m, cat)
-		if err != nil {
-			return err
-		}
-		return writeList(format, res)
-
+		return runAdrList(flags, format, dotsRoot, cat)
 	case len(flags.fromPath) > 0:
-		m, err := loadMap(flags, dotsRoot)
-		if err != nil {
-			return err
-		}
-		res, err := adr.ResolvePaths(dotsRoot, flags.fromPath, m, cat)
-		if err != nil {
-			return err
-		}
-		res.DocsRoot = docsRoot
-		return writeResult(format, res)
-
+		return runAdrFromPath(flags, format, dotsRoot, docsRoot, cat)
 	case len(flags.pkgs) > 0:
-		keys := make([]adr.TopicKey, 0)
-		seen := make(map[adr.TopicKey]bool)
-		for _, name := range flags.pkgs {
-			ks, err := cat.ResolvePkg(name)
-			if err != nil {
-				return err
-			}
-			for _, k := range ks {
-				if !seen[k] {
-					seen[k] = true
-					keys = append(keys, k)
-				}
-			}
-		}
-		res := adr.BuildResult(keys, cat, docsRoot)
-		return writeResult(format, res)
-
+		return runAdrPkgs(flags, format, docsRoot, cat)
 	default:
 		keys, err := cat.ResolveTopics(args, adr.Defaults{Tag: "infra", Type: "nixos"})
 		if err != nil {
@@ -158,6 +99,85 @@ func runAdr(cmd *cobra.Command, args []string, flags *adrFlags) error {
 		res := adr.BuildResult(keys, cat, docsRoot)
 		return writeResult(format, res)
 	}
+}
+
+func checkAdrModes(flags *adrFlags, args []string) error {
+	modes := 0
+	for _, set := range []bool{flags.list, flags.check, len(flags.fromPath) > 0, len(flags.pkgs) > 0, len(args) > 0} {
+		if set {
+			modes++
+		}
+	}
+	if modes > 1 {
+		return fmt.Errorf("choose exactly one of: TOPIC..., --from-path, --pkg, --list, --check")
+	}
+	if modes == 0 {
+		flags.list = true
+	}
+
+	return nil
+}
+
+func runAdrList(flags *adrFlags, format, dotsRoot string, cat *adr.Catalog) error {
+	m, err := loadMap(flags, dotsRoot)
+	if err != nil {
+		return err
+	}
+	res, err := adr.BuildList(m, cat)
+	if err != nil {
+		return err
+	}
+	return writeList(format, res)
+}
+
+func runAdrCheck(flags *adrFlags, format, dotsRoot string, cat *adr.Catalog) error {
+	m, err := loadMap(flags, dotsRoot)
+	if err != nil {
+		return err
+	}
+	res, err := adr.Check(dotsRoot, m, cat)
+	if err != nil {
+		return err
+	}
+	if err := writeCheck(format, res); err != nil {
+		return err
+	}
+	if !res.OK {
+		return fmt.Errorf("adr check failed: %d error(s)", len(res.Errors))
+	}
+	return nil
+}
+
+func runAdrFromPath(flags *adrFlags, format, dotsRoot, docsRoot string, cat *adr.Catalog) error {
+	m, err := loadMap(flags, dotsRoot)
+	if err != nil {
+		return err
+	}
+	res, err := adr.ResolvePaths(dotsRoot, flags.fromPath, m, cat)
+	if err != nil {
+		return err
+	}
+	res.DocsRoot = docsRoot
+	return writeResult(format, res)
+}
+
+func runAdrPkgs(flags *adrFlags, format, docsRoot string, cat *adr.Catalog) error {
+	keys := make([]adr.TopicKey, 0)
+	seen := make(map[adr.TopicKey]bool)
+	for _, name := range flags.pkgs {
+		ks, err := cat.ResolvePkg(name)
+		if err != nil {
+			return err
+		}
+		for _, k := range ks {
+			if !seen[k] {
+				seen[k] = true
+				keys = append(keys, k)
+			}
+		}
+	}
+	res := adr.BuildResult(keys, cat, docsRoot)
+	return writeResult(format, res)
 }
 
 func loadMap(flags *adrFlags, dotsRoot string) (*adr.Map, error) {

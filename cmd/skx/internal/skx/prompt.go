@@ -18,43 +18,39 @@ const BodyCharWarn = 3000
 
 // Prompt is a single parsed zzz prompt markdown file.
 type Prompt struct {
-	Path string
-	// Name is the routing stem (brk.md -> "brk").
-	Name     string
-	Role     string
-	Desc     string
-	Pipeline []string
-	// UnknownKeys lists frontmatter keys outside role/desc/pipeline.
-	UnknownKeys []string
-	// FrontmatterLines is the number of lines before the body (both
-	// delimiters included), so body line N is file line N+FrontmatterLines.
-	FrontmatterLines int
+	Path             string
+	Name             string
+	Role             string
+	Desc             string
 	Body             string
+	Pipeline         []string
+	UnknownKeys      []string
+	FrontmatterLines int
 }
 
 // MarkdownInfo is the structural summary used by skx check.
 type MarkdownInfo struct {
-	Chars       int
 	H1          []Heading
 	DuplicateH2 []string
 	EmptyH2     []string
 	FenceIssues []string
+	Chars       int
 }
 
 // Heading is one markdown heading outside a fenced code block. Line is
 // file-relative when produced through analyzeMarkdownFrom with an offset.
 type Heading struct {
-	Line int
 	Text string
+	Line int
 }
 
 // frontmatter is the machine-readable envelope of a prompt file. Unknown keys
 // land in Extra so check can report them without rejecting the file at load.
 type frontmatter struct {
+	Extra    map[string]any `yaml:",inline"`
 	Role     string         `yaml:"role"`
 	Desc     string         `yaml:"desc"`
 	Pipeline []string       `yaml:"pipeline"`
-	Extra    map[string]any `yaml:",inline"`
 }
 
 // LoadPrompt parses a zzz prompt markdown file: YAML frontmatter + body.
@@ -173,9 +169,9 @@ func skipHidden(rel string) bool {
 
 // promptEntry is one markdown file under a prompt directory, parsed once.
 type promptEntry struct {
-	path   string
-	prompt *Prompt
 	err    error
+	prompt *Prompt
+	path   string
 }
 
 // dirIndex is the single-walk, single-parse view of a prompt directory.
@@ -269,9 +265,9 @@ func AvailableNames(dir string) ([]string, error) {
 }
 
 type rawHeading struct {
+	Text  string
 	Level int
 	Line  int
-	Text  string
 }
 
 // leadingIndentWidth returns the visual width of the leading spaces and tabs
@@ -372,14 +368,7 @@ func analyzeMarkdownFrom(body string, lineOffset int) MarkdownInfo {
 	lines := strings.Split(body, "\n")
 	var fenceChar byte
 	fenceLen, fenceStart := 0, 0
-	var curH2 string
-	h2Set, h2Content := false, false
-	h2Counts := map[string]int{}
-	flushH2 := func() {
-		if h2Set && !h2Content {
-			info.EmptyH2 = append(info.EmptyH2, curH2)
-		}
-	}
+	h2 := h2Tracker{}
 	for i, line := range lines {
 		if fenceLen > 0 {
 			if t, ok := fenceLine(line); ok && isClosingFence(t, fenceChar, fenceLen) {
@@ -390,8 +379,8 @@ func analyzeMarkdownFrom(body string, lineOffset int) MarkdownInfo {
 		if t, ok := fenceLine(line); ok {
 			if c, n, isFence := openingFence(t); isFence {
 				fenceChar, fenceLen, fenceStart = c, n, i+1+lineOffset
-				if h2Set {
-					h2Content = true
+				if h2.set {
+					h2.content = true
 				}
 				continue
 			}
@@ -401,24 +390,46 @@ func analyzeMarkdownFrom(body string, lineOffset int) MarkdownInfo {
 			case 1:
 				info.H1 = append(info.H1, Heading{Line: h.Line, Text: h.Text})
 			case 2:
-				flushH2()
-				h2Counts[h.Text]++
-				if h2Counts[h.Text] == 2 {
-					info.DuplicateH2 = append(info.DuplicateH2, h.Text)
-				}
-				curH2, h2Set, h2Content = h.Text, true, false
+				h2.next(h.Text, &info)
 			}
 			continue
 		}
-		if strings.TrimSpace(line) != "" && h2Set {
-			h2Content = true
+		if strings.TrimSpace(line) != "" && h2.set {
+			h2.content = true
 		}
 	}
-	flushH2()
+	h2.flush(&info)
 	if fenceLen > 0 {
 		info.FenceIssues = append(info.FenceIssues, fmt.Sprintf("unclosed %s fence opened at line %d", fenceName(fenceChar), fenceStart))
 	}
 	sort.Strings(info.DuplicateH2)
 	sort.Strings(info.EmptyH2)
 	return info
+}
+
+// h2Tracker follows the current H2 section to report empty and duplicate
+// sections once the next heading (or EOF) closes them.
+type h2Tracker struct {
+	seen    map[string]int
+	name    string
+	set     bool
+	content bool
+}
+
+func (h *h2Tracker) next(text string, info *MarkdownInfo) {
+	h.flush(info)
+	if h.seen == nil {
+		h.seen = map[string]int{}
+	}
+	h.seen[text]++
+	if h.seen[text] == 2 {
+		info.DuplicateH2 = append(info.DuplicateH2, text)
+	}
+	h.name, h.set, h.content = text, true, false
+}
+
+func (h *h2Tracker) flush(info *MarkdownInfo) {
+	if h.set && !h.content {
+		info.EmptyH2 = append(info.EmptyH2, h.name)
+	}
 }

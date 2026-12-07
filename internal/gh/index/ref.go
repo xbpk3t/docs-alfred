@@ -62,41 +62,18 @@ func ParseCatalogRef(rawURL string) (CatalogRef, bool) {
 		}, true
 	}
 
+	last := strings.TrimSuffix(parts[len(parts)-1], ".git")
 	ref := CatalogRef{
 		Host:     host,
-		Name:     strings.TrimSuffix(parts[len(parts)-1], ".git"),
+		Name:     last,
 		Platform: urlutil.PlatformUnknown,
 	}
 
-	switch host {
-	case "git.sr.ht":
-		// SourceHut uses /~user/repo; subpaths start after the repo segment.
-		if len(parts) >= 2 {
-			ref.Namespace = parts[0]
-			ref.Name = strings.TrimSuffix(parts[1], ".git")
-			ref.Title = ref.Namespace + "/" + ref.Name
-		}
-	case "savannah.gnu.org", "git.savannah.gnu.org":
-		// /projects/<name> or /cgit/<name>.git
-		if len(parts) >= 2 && (parts[0] == "projects" || parts[0] == "cgit") {
-			ref.Name = strings.TrimSuffix(parts[1], ".git")
-		}
-		ref.Title = host + "/" + ref.Name
-	case "sourceforge.net":
-		// /projects/<name> or /p/<name>/code
-		if len(parts) >= 2 && (parts[0] == "projects" || parts[0] == "p") {
-			ref.Name = strings.TrimSuffix(parts[1], ".git")
-		}
-		ref.Title = host + "/" + ref.Name
-	case "bitbucket.org", "gitee.com", "gitcode.com", "atomgit.com":
-		// /<owner>/<repo>
-		if len(parts) >= 2 {
-			ref.Namespace = parts[0]
-			ref.Name = strings.TrimSuffix(parts[1], ".git")
-			ref.Title = ref.Namespace + "/" + ref.Name
-		}
+	ns, name, title := repoTitleParts(host, parts)
+	ref.Namespace, ref.Title = ns, title
+	if name != "" {
+		ref.Name = name
 	}
-
 	if ref.Name == "" {
 		ref.Name = host
 	}
@@ -106,6 +83,45 @@ func ParseCatalogRef(rawURL string) (CatalogRef, bool) {
 	ref.Key = urlutil.NormalizeForDedup(rawURL)
 
 	return ref, true
+}
+
+// repoTitleParts returns namespace, name, and title for hosts with a known
+// path layout. Empty title means "fall back to host/name".
+func repoTitleParts(host string, parts []string) (namespace, name, title string) {
+	switch host {
+	case "git.sr.ht":
+		// SourceHut uses /~user/repo; subpaths start after the repo segment.
+		if len(parts) >= 2 {
+			namespace = parts[0]
+			name = strings.TrimSuffix(parts[1], ".git")
+
+			return namespace, name, namespace + "/" + name
+		}
+	case "savannah.gnu.org", "git.savannah.gnu.org":
+		// /projects/<name> or /cgit/<name>.git
+		if len(parts) >= 2 && (parts[0] == "projects" || parts[0] == "cgit") {
+			name = strings.TrimSuffix(parts[1], ".git")
+		}
+
+		return "", name, host + "/" + name
+	case "sourceforge.net":
+		// /projects/<name> or /p/<name>/code
+		if len(parts) >= 2 && (parts[0] == "projects" || parts[0] == "p") {
+			name = strings.TrimSuffix(parts[1], ".git")
+		}
+
+		return "", name, host + "/" + name
+	case "bitbucket.org", "gitee.com", "gitcode.com", "atomgit.com":
+		// /<owner>/<repo>
+		if len(parts) >= 2 {
+			namespace = parts[0]
+			name = strings.TrimSuffix(parts[1], ".git")
+
+			return namespace, name, namespace + "/" + name
+		}
+	}
+
+	return "", "", ""
 }
 
 func repoDedupKey(repo urlutil.Repo) string {

@@ -24,7 +24,7 @@ let
   # ones so a host does not get the whole tool suite on PATH by accident.
   selected = pkgs.linkFarm "docs-alfred-selected" (
     map (name: {
-      name = name;
+      inherit name;
       path = "${cfg.package}/bin/${name}";
     }) enabled
   );

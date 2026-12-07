@@ -110,6 +110,14 @@ func checkPrompt(p *Prompt, routable map[string]*Prompt) []Issue {
 		add(Error, "unknown frontmatter key %q", k)
 	}
 
+	checkRole(p, add)
+	checkPipeline(p, routable, add)
+	checkMarkdown(p, add)
+
+	return issues
+}
+
+func checkRole(p *Prompt, add func(Severity, string, ...any)) {
 	switch p.Role {
 	case "atom":
 		if len(p.Pipeline) > 0 {
@@ -122,7 +130,9 @@ func checkPrompt(p *Prompt, routable map[string]*Prompt) []Issue {
 	default:
 		add(Error, "role must be atom|composite, got %q", p.Role)
 	}
+}
 
+func checkPipeline(p *Prompt, routable map[string]*Prompt, add func(Severity, string, ...any)) {
 	seen := map[string]bool{}
 	for _, dep := range p.Pipeline {
 		// Compare the resolved path, not the bare stem: a nested file whose
@@ -138,7 +148,9 @@ func checkPrompt(p *Prompt, routable map[string]*Prompt) []Issue {
 			add(Error, "pipeline target %q has no routable prompt", dep)
 		}
 	}
+}
 
+func checkMarkdown(p *Prompt, add func(Severity, string, ...any)) {
 	md := analyzeMarkdownFrom(p.Body, p.FrontmatterLines)
 	for _, h := range md.H1 {
 		add(Error, "H1 heading at line %d: %q", h.Line, h.Text)
@@ -155,5 +167,4 @@ func checkPrompt(p *Prompt, routable map[string]*Prompt) []Issue {
 	if md.Chars > BodyCharWarn {
 		add(Warning, "body %d chars > %d", md.Chars, BodyCharWarn)
 	}
-	return issues
 }

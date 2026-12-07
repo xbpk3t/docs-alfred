@@ -153,7 +153,7 @@ func TestFetchURLWithRetryFallbackOnTimeout(t *testing.T) {
 		context.Background(),
 		direct.URL+"/feed.xml",
 		cfg,
-		newHostFetchController(cfg.FeedConfig),
+		newHostFetchController(&cfg.FeedConfig),
 	)
 	require.Nil(t, feedErr)
 	require.NotNil(t, feed)
@@ -186,7 +186,7 @@ func TestFetchURLWithRetryDoesNotFallbackOn404(t *testing.T) {
 		context.Background(),
 		direct.URL+"/feed.xml",
 		cfg,
-		newHostFetchController(cfg.FeedConfig),
+		newHostFetchController(&cfg.FeedConfig),
 	)
 	assert.Nil(t, feed)
 	require.NotNil(t, feedErr)
@@ -220,7 +220,7 @@ func TestFetchURLWithRetryFallbackDisabled(t *testing.T) {
 		context.Background(),
 		direct.URL+"/feed.xml",
 		cfg,
-		newHostFetchController(cfg.FeedConfig),
+		newHostFetchController(&cfg.FeedConfig),
 	)
 	assert.Nil(t, feed)
 	require.NotNil(t, feedErr)

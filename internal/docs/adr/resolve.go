@@ -11,11 +11,11 @@ import (
 
 // RecordOutput is one record in the JSON/text result.
 type RecordOutput struct {
+	Score *int   `json:"score,omitempty"`
 	Date  string `json:"date"`
 	Tpc   string `json:"tpc,omitempty"`
 	Des   string `json:"des,omitempty"`
 	URL   string `json:"url,omitempty"`
-	Score *int   `json:"score,omitempty"`
 }
 
 // TopicOutput is one topic with its records.
@@ -45,8 +45,8 @@ type ListEntry struct {
 	Tag     string `json:"tag"`
 	Type    string `json:"type"`
 	Topic   string `json:"topic"`
-	Records int    `json:"records"`
 	Latest  string `json:"latest,omitempty"`
+	Records int    `json:"records"`
 }
 
 // ListResult is the output of `dots adr --list`.
@@ -64,13 +64,7 @@ func BuildResult(keys []TopicKey, cat *Catalog, docsRoot string) *Result {
 		}
 		records := make([]RecordOutput, 0, len(t.Records))
 		for _, r := range t.Records {
-			records = append(records, RecordOutput{
-				Date:  r.Date,
-				Tpc:   r.Tpc,
-				Des:   r.Des,
-				URL:   r.URL,
-				Score: r.Score,
-			})
+			records = append(records, RecordOutput(r))
 		}
 		sort.SliceStable(records, func(i, j int) bool { return records[i].Date > records[j].Date })
 		res.Topics = append(res.Topics, TopicOutput{
@@ -109,97 +103,114 @@ func ResolvePaths(dotsRoot string, paths []string, m *Map, cat *Catalog) (*Resul
 		return nil, fmt.Errorf("--from-path needs at least one path")
 	}
 
-	keys := make([]TopicKey, 0)
-	seen := make(map[TopicKey]bool)
-	res := &Result{Topics: []TopicOutput{}}
-
-	addTopics := func(topics []string, defaults Defaults) error {
-		for _, raw := range topics {
-			k, err := ResolveTopic(raw, defaults)
-			if err != nil {
-				return err
-			}
-			if !seen[k] {
-				seen[k] = true
-				keys = append(keys, k)
-			}
-		}
-
-		return nil
+	r := &pathResolver{
+		dotsRoot: dotsRoot,
+		m:        m,
+		cat:      cat,
+		res:      &Result{Topics: []TopicOutput{}},
+		seen:     make(map[TopicKey]bool),
 	}
 
 	for _, p := range paths {
-		abs, err := resolveInputPath(dotsRoot, p)
+		abs, rel, err := r.locate(p)
 		if err != nil {
 			return nil, err
 		}
-		rel, err := filepath.Rel(dotsRoot, abs)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
-			return nil, fmt.Errorf("%s is outside dots root %s", p, dotsRoot)
-		}
-		rel = filepath.ToSlash(rel)
-
 		info, err := os.Stat(abs)
 		if err != nil {
 			return nil, err
 		}
 
 		if info.IsDir() {
-			err := walkUnder(dotsRoot, abs, func(relPath string) error {
-				if !m.IsScope(relPath) {
-					return nil
-				}
-				if m.IsExcluded(relPath) {
-					res.Matches = append(res.Matches, PathMatch{Path: relPath, Excluded: true})
-					return nil
-				}
-				_, topics, err := m.MatchRule(relPath)
-				if err != nil {
-					return err
-				}
-				if len(topics) == 0 {
-					return fmt.Errorf("%s is in L1 scope but has no rule", relPath)
-				}
-				res.Matches = append(res.Matches, PathMatch{Path: relPath, Topics: topics})
-				return addTopics(topics, m.Defaults)
+			err = walkUnder(dotsRoot, abs, func(relPath string) error {
+				return r.handle(relPath, true)
 			})
-			if err != nil {
-				return nil, err
-			}
-			continue
+		} else {
+			err = r.handle(rel, false)
 		}
-
-		if !m.IsScope(rel) {
-			return nil, fmt.Errorf("%s is outside L1 scope (L2 is deferred; use dots adr --pkg <name> or dots adr <topic>)", rel)
-		}
-		if m.IsExcluded(rel) {
-			res.Matches = append(res.Matches, PathMatch{Path: rel, Excluded: true})
-			continue
-		}
-		_, topics, err := m.MatchRule(rel)
 		if err != nil {
 			return nil, err
 		}
-		if len(topics) == 0 {
-			return nil, fmt.Errorf("%s is in L1 scope but has no rule", rel)
-		}
-		res.Matches = append(res.Matches, PathMatch{Path: rel, Topics: topics})
-		if err := addTopics(topics, m.Defaults); err != nil {
-			return nil, err
-		}
 	}
 
-	if len(keys) == 0 {
-		if len(res.Matches) == 0 {
+	if len(r.keys) == 0 {
+		if len(r.res.Matches) == 0 {
 			return nil, fmt.Errorf("no ADR topics matched %s", strings.Join(paths, ", "))
 		}
 		// Only excluded files matched: a valid "no ADR expected" result.
-		return res, nil
+		return r.res, nil
 	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i].String() < keys[j].String() })
-	res.Topics = BuildResult(keys, cat, "").Topics
+	sort.Slice(r.keys, func(i, j int) bool { return r.keys[i].String() < r.keys[j].String() })
+	r.res.Topics = BuildResult(r.keys, r.cat, "").Topics
 
-	return res, nil
+	return r.res, nil
+}
+
+// pathResolver accumulates topics and matches across one ResolvePaths call.
+type pathResolver struct {
+	m        *Map
+	cat      *Catalog
+	res      *Result
+	seen     map[TopicKey]bool
+	dotsRoot string
+	keys     []TopicKey
+}
+
+// locate resolves a --from-path argument to an absolute path and its
+// dots-root-relative form.
+func (r *pathResolver) locate(p string) (string, string, error) {
+	abs, err := resolveInputPath(r.dotsRoot, p)
+	if err != nil {
+		return "", "", err
+	}
+	rel, err := filepath.Rel(r.dotsRoot, abs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+		return "", "", fmt.Errorf("%s is outside dots root %s", p, r.dotsRoot)
+	}
+
+	return abs, filepath.ToSlash(rel), nil
+}
+
+// handle records one dots-relative path. Out-of-scope paths are skipped when
+// walking a directory and are an error when named explicitly.
+func (r *pathResolver) handle(rel string, skipOutOfScope bool) error {
+	if !r.m.IsScope(rel) {
+		if skipOutOfScope {
+			return nil
+		}
+
+		return fmt.Errorf("%s is outside L1 scope (L2 is deferred; use dots adr --pkg <name> or dots adr <topic>)", rel)
+	}
+	if r.m.IsExcluded(rel) {
+		r.res.Matches = append(r.res.Matches, PathMatch{Path: rel, Excluded: true})
+
+		return nil
+	}
+	_, topics, err := r.m.MatchRule(rel)
+	if err != nil {
+		return err
+	}
+	if len(topics) == 0 {
+		return fmt.Errorf("%s is in L1 scope but has no rule", rel)
+	}
+	r.res.Matches = append(r.res.Matches, PathMatch{Path: rel, Topics: topics})
+
+	return r.addTopics(topics)
+}
+
+func (r *pathResolver) addTopics(topics []string) error {
+	for _, raw := range topics {
+		k, err := ResolveTopic(raw, r.m.Defaults)
+		if err != nil {
+			return err
+		}
+		if !r.seen[k] {
+			r.seen[k] = true
+			r.keys = append(r.keys, k)
+		}
+	}
+
+	return nil
 }
 
 // BuildList returns the unique topics referenced by the map, with counts.

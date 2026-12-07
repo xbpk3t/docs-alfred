@@ -87,11 +87,11 @@ type hostFetchController struct {
 	semaphores map[string]*semaphore.Weighted
 	lastDone   map[string]time.Time
 	circuits   map[string]string
-	cfg        FeedConfig
+	cfg        *FeedConfig
 	mu         sync.Mutex
 }
 
-func newHostFetchController(cfg FeedConfig) *hostFetchController {
+func newHostFetchController(cfg *FeedConfig) *hostFetchController {
 	return &hostFetchController{
 		semaphores: make(map[string]*semaphore.Weighted),
 		lastDone:   make(map[string]time.Time),

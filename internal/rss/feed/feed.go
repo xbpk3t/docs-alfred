@@ -283,7 +283,7 @@ func FetchURLsWithMeta(ctx context.Context, urls []string, cfg *Config) ([]*gofe
 	results := make([]fetchURLResult, len(urls))
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(feedFetchConcurrency(cfg))
-	hosts := newHostFetchController(cfg.FeedConfig)
+	hosts := newHostFetchController(&cfg.FeedConfig)
 
 	for i, rawURL := range urls {
 		g.Go(func() error {

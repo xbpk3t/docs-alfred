@@ -91,17 +91,19 @@ func validateDotsRoot(path, source string) (string, error) {
 }
 
 func isDocsRoot(path string) bool {
+	// #nosec G703 -- path comes from --docs-root/DOCS_ROOT/cwd and is only
+	// stat'ed to probe for the repo layout; nothing is read or written.
 	info, err := os.Stat(filepath.Join(path, "data", "gh"))
 
 	return err == nil && info.IsDir()
 }
 
 func isDotsRoot(path string) bool {
-	if _, err := os.Stat(filepath.Join(path, "flake.nix")); err != nil {
+	if _, err := os.Stat(filepath.Join(path, "flake.nix")); err != nil { // #nosec G703 -- layout probe on the resolved dots root
 		return false
 	}
 	for _, sub := range []string{"hosts", "lib", "modules", "topology.nix"} {
-		if _, err := os.Stat(filepath.Join(path, sub)); err == nil {
+		if _, err := os.Stat(filepath.Join(path, sub)); err == nil { // #nosec G703 -- see above
 			return true
 		}
 	}

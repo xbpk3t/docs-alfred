@@ -212,8 +212,8 @@ func checkTypeValidity(typeVal, rel string) []checkutil.Issue {
 // placement depth is a checker concern, so an artifact's depth can't drift
 // from its placement rule. The map keys on the same shared names.
 type topicArtifact struct {
-	depth int
 	loc   string
+	depth int
 }
 
 var topicArtifacts = map[string]topicArtifact{

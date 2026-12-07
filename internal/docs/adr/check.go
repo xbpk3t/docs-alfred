@@ -18,10 +18,10 @@ type CheckError struct {
 
 // CheckResult is the outcome of `dots adr --check`.
 type CheckResult struct {
-	OK       bool         `json:"ok"`
+	Errors   []CheckError `json:"errors"`
 	Files    int          `json:"files"`
 	Excluded int          `json:"excluded"`
-	Errors   []CheckError `json:"errors"`
+	OK       bool         `json:"ok"`
 }
 
 // Check validates the map against the dots repo and data/gh catalog.
@@ -33,7 +33,22 @@ func Check(dotsRoot string, m *Map, cat *Catalog) (*CheckResult, error) {
 	res := &CheckResult{Errors: []CheckError{}}
 	addErr := func(e CheckError) { res.Errors = append(res.Errors, e) }
 
-	// 1. Every rule target must exist in data/gh.
+	checkRuleTopics(m, cat, addErr)
+
+	cov := newCoverage(m)
+	err := walkFiles(dotsRoot, func(rel string) error { return cov.visit(rel, m, res, addErr) })
+	if err != nil {
+		return nil, err
+	}
+	cov.report(m, addErr)
+
+	res.OK = len(res.Errors) == 0
+
+	return res, nil
+}
+
+// checkRuleTopics verifies that every rule target exists in data/gh.
+func checkRuleTopics(m *Map, cat *Catalog, addErr func(CheckError)) {
 	for i, rule := range m.Rules {
 		for _, raw := range rule.Topics {
 			k, err := ResolveTopic(raw, m.Defaults)
@@ -49,80 +64,91 @@ func Check(dotsRoot string, m *Map, cat *Catalog) (*CheckResult, error) {
 			}
 		}
 	}
+}
 
-	scopeMatches := make([]int, len(m.Scope))
-	excludeMatches := make([]int, len(m.Exclude))
-	ruleMatches := make([]int, len(m.Rules))
+// coverage counts how often each scope/exclude/rule entry matched a file, so
+// stale entries can be reported after the walk.
+type coverage struct {
+	scope   []int
+	exclude []int
+	rules   []int
+}
 
-	err := walkFiles(dotsRoot, func(rel string) error {
-		inScope := false
-		for i, g := range m.Scope {
-			ok, err := doublestar.Match(g, rel)
-			if err != nil {
-				return fmt.Errorf("match scope %q: %w", g, err)
-			}
-			if ok {
-				inScope = true
-				scopeMatches[i]++
-			}
-		}
-		if !inScope {
-			return nil
-		}
-		res.Files++
+func newCoverage(m *Map) *coverage {
+	return &coverage{
+		scope:   make([]int, len(m.Scope)),
+		exclude: make([]int, len(m.Exclude)),
+		rules:   make([]int, len(m.Rules)),
+	}
+}
 
-		excluded := false
-		for i, g := range m.Exclude {
-			ok, err := doublestar.Match(g, rel)
-			if err != nil {
-				return fmt.Errorf("match exclude %q: %w", g, err)
-			}
-			if ok {
-				excluded = true
-				excludeMatches[i]++
-			}
-		}
-		if excluded {
-			res.Excluded++
-			return nil
-		}
-
-		idx, _, err := m.MatchRule(rel)
-		if err != nil {
-			addErr(CheckError{File: rel, Message: err.Error()})
-			return nil
-		}
-		if idx < 0 {
-			addErr(CheckError{File: rel, Message: "uncovered: no rule or exclude matches this file"})
-			return nil
-		}
-		ruleMatches[idx]++
-
-		return nil
-	})
+func (c *coverage) visit(rel string, m *Map, res *CheckResult, addErr func(CheckError)) error {
+	inScope, err := countMatches(m.Scope, rel, "scope", c.scope)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	if !inScope {
+		return nil
+	}
+	res.Files++
+
+	excluded, err := countMatches(m.Exclude, rel, "exclude", c.exclude)
+	if err != nil {
+		return err
+	}
+	if excluded {
+		res.Excluded++
+		return nil
 	}
 
+	idx, _, err := m.MatchRule(rel)
+	if err != nil {
+		addErr(CheckError{File: rel, Message: err.Error()})
+		return nil //nolint:nilerr // a bad match is a check finding, not a walk failure
+	}
+	if idx < 0 {
+		addErr(CheckError{File: rel, Message: "uncovered: no rule or exclude matches this file"})
+		return nil
+	}
+	c.rules[idx]++
+
+	return nil
+}
+
+func (c *coverage) report(m *Map, addErr func(CheckError)) {
 	for i, g := range m.Scope {
-		if scopeMatches[i] == 0 {
+		if c.scope[i] == 0 {
 			addErr(CheckError{Message: fmt.Sprintf("scope[%d] %q matches no files", i, g)})
 		}
 	}
 	for i, g := range m.Exclude {
-		if excludeMatches[i] == 0 {
+		if c.exclude[i] == 0 {
 			addErr(CheckError{Message: fmt.Sprintf("exclude[%d] %q matches no files", i, g)})
 		}
 	}
 	for i, r := range m.Rules {
-		if ruleMatches[i] == 0 {
+		if c.rules[i] == 0 {
 			addErr(CheckError{Rule: strings.Join(r.Paths, ","), Message: fmt.Sprintf("rules[%d] matches no non-excluded files", i)})
 		}
 	}
+}
 
-	res.OK = len(res.Errors) == 0
+// countMatches reports whether rel matches any glob, incrementing each
+// matching glob's counter.
+func countMatches(globs []string, rel, kind string, counts []int) (bool, error) {
+	matched := false
+	for i, g := range globs {
+		ok, err := doublestar.Match(g, rel)
+		if err != nil {
+			return false, fmt.Errorf("match %s %q: %w", kind, g, err)
+		}
+		if ok {
+			matched = true
+			counts[i]++
+		}
+	}
 
-	return res, nil
+	return matched, nil
 }
 
 // walkFiles walks dotsRoot, skipping generated/venv dirs, and yields
