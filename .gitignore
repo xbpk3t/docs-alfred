@@ -117,6 +117,8 @@ docs.yml
 /xzb/wechat.csv
 /.cache/
 /.claude/
+/result
+/result-*
 /.agents/
 /.codegraph/
 CLAUDE.md
