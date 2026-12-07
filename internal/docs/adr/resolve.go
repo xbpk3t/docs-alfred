@@ -84,6 +84,25 @@ func BuildResult(keys []TopicKey, cat *Catalog, docsRoot string) *Result {
 	return res
 }
 
+// resolveInputPath turns a --from-path argument into an absolute path.
+//
+// Relative paths are resolved against the dots root first, so
+// `dots adr --from-path lib/mihomo/client-config.nix` works from any CWD.
+// If the path does not exist under the dots root, it falls back to the
+// current working directory (useful for `--from-path .` from elsewhere).
+func resolveInputPath(dotsRoot, p string) (string, error) {
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p), nil
+	}
+
+	underRoot := filepath.Join(dotsRoot, p)
+	if _, err := os.Stat(underRoot); err == nil {
+		return underRoot, nil
+	}
+
+	return filepath.Abs(p)
+}
+
 // ResolvePaths resolves dots paths/directories to L1 topics.
 func ResolvePaths(dotsRoot string, paths []string, m *Map, cat *Catalog) (*Result, error) {
 	if len(paths) == 0 {
@@ -110,7 +129,7 @@ func ResolvePaths(dotsRoot string, paths []string, m *Map, cat *Catalog) (*Resul
 	}
 
 	for _, p := range paths {
-		abs, err := filepath.Abs(p)
+		abs, err := resolveInputPath(dotsRoot, p)
 		if err != nil {
 			return nil, err
 		}
