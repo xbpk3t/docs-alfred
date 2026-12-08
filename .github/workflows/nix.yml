@@ -51,7 +51,9 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v13
 
       - name: Regenerate gomod2nix.toml
-        run: nix develop --command gomod2nix generate --with-deps
+        # No --with-deps: cachePackages are platform-dependent (macOS vs Linux),
+        # so a single committed lockfile must stay platform-independent.
+        run: nix develop --command gomod2nix generate
 
       - name: Check for drift
         run: git diff --exit-code -- gomod2nix.toml
