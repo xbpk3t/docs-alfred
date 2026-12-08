@@ -5,6 +5,11 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
     flake-parts.inputs.nixpkgs-lib.follows = "nixpkgs";
+
+    gomod2nix = {
+      url = "github:nix-community/gomod2nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -18,10 +23,23 @@
       ];
 
       perSystem =
-        { pkgs, ... }:
+        { pkgs, system, ... }:
+        let
+          buildGoApplication =
+            inputs.gomod2nix.legacyPackages.${system}.buildGoApplication;
+          docsAlfred = pkgs.callPackage ./nix/package.nix { inherit buildGoApplication; };
+        in
         {
-          packages.default = pkgs.callPackage ./nix/package.nix { };
-          packages.docs-alfred = pkgs.callPackage ./nix/package.nix { };
+          packages.default = docsAlfred;
+          packages.docs-alfred = docsAlfred;
+          checks.docs-alfred = docsAlfred;
+
+          devShells.default = pkgs.mkShell {
+            packages = [
+              pkgs.go
+              inputs.gomod2nix.packages.${system}.default
+            ];
+          };
         };
 
       flake.homeManagerModules.default = ./nix/hm.nix;

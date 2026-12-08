@@ -1,9 +1,11 @@
-{ buildGoModule }:
-buildGoModule {
+{ buildGoApplication }:
+buildGoApplication {
   pname = "docs-alfred";
   version = "unstable";
 
+  pwd = ../.;
   src = ../.;
+  modules = ../gomod2nix.toml;
 
   # All CLIs live in one package. Per-machine selection happens in the
   # home-manager module (cli.<name>.enable), not by splitting derivations.
@@ -20,8 +22,6 @@ buildGoModule {
     "cmd/skx"
     "cmd/xzb"
   ];
-
-  vendorHash = "sha256-nSXkLvyqKuAj1tBVG+53q71eRECRLDcGqlPmrgobiTk=";
 
   # The Go toolchain writes telemetry to $HOME/.config/go. In a non-sandboxed
   # build HOME is /homeless-shelter, and Nix rejects the build afterwards

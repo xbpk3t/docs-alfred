@@ -1,0 +1,57 @@
+name: Nix
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            system: x86_64-linux
+          - os: macos-14
+            system: aarch64-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@v19
+
+      - uses: DeterminateSystems/magic-nix-cache-action@v13
+
+      - name: Build docs-alfred
+        run: nix build .#docs-alfred --print-out-paths
+
+      - name: Run flake checks
+        run: nix flake check
+
+  lockfile:
+    name: gomod2nix.toml is current
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@v19
+
+      - uses: DeterminateSystems/magic-nix-cache-action@v13
+
+      - name: Regenerate gomod2nix.toml
+        run: nix develop --command gomod2nix generate --with-deps
+
+      - name: Check for drift
+        run: git diff --exit-code -- gomod2nix.toml

@@ -24,7 +24,10 @@ let
   # ones so a host does not get the whole tool suite on PATH by accident.
   selected = pkgs.linkFarm "docs-alfred-selected" (
     map (name: {
-      inherit name;
+      # linkFarm entries are relative to the output root. Home-manager links
+      # the whole output into the profile, but only ~/.nix-profile/bin is on
+      # PATH, so the binary must live under bin/.
+      name = "bin/${name}";
       path = "${cfg.package}/bin/${name}";
     }) enabled
   );
