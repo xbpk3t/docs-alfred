@@ -22,8 +22,8 @@ jobs:
         include:
           - os: ubuntu-latest
             system: x86_64-linux
-          - os: macos-14
-            system: aarch64-darwin
+          # aarch64-darwin is built locally; GitHub rejects the macos-14
+          # runner label for this repo. Add it here when a runner is available.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
