@@ -28,7 +28,9 @@ func newListCmd(flags *rootFlags) *cobra.Command {
 				if r.Internal {
 					internal = "internal"
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Role, internal, r.Desc, strings.Join(r.Pipeline, ","))
+				if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Role, internal, r.Desc, strings.Join(r.Pipeline, ",")); err != nil {
+					return err
+				}
 			}
 			return nil
 		},

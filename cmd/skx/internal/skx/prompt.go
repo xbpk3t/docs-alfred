@@ -22,11 +22,11 @@ type Prompt struct {
 	Name             string
 	Role             string
 	Desc             string
-	Internal         bool
 	Body             string
 	Pipeline         []string
 	UnknownKeys      []string
 	FrontmatterLines int
+	Internal         bool
 }
 
 // MarkdownInfo is the structural summary used by skx check.
@@ -53,8 +53,8 @@ type frontmatter struct {
 	Extra    map[string]any `yaml:",inline"`
 	Role     string         `yaml:"role"`
 	Desc     string         `yaml:"desc"`
-	Internal bool           `yaml:"internal"`
 	Pipeline []string       `yaml:"pipeline"`
+	Internal bool           `yaml:"internal"`
 }
 
 // LoadPrompt parses a zzz prompt markdown file: YAML frontmatter + body.

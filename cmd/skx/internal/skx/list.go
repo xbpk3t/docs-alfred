@@ -12,8 +12,8 @@ type PromptSummary struct {
 	Path     string
 	Role     string
 	Desc     string
-	Internal bool
 	Pipeline []string
+	Internal bool
 }
 
 // ListPrompts returns every prompt under dir, including internal (dot-prefixed)

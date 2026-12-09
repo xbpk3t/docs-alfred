@@ -192,17 +192,33 @@ func checkMarkdown(p *Prompt, add func(Severity, string, ...any)) {
 	if md.Chars > BodyCharWarn {
 		add(Warning, "body %d chars > %d", md.Chars, BodyCharWarn)
 	}
-	checkSchema(p, md, add)
+	checkSchema(p, &md, add)
+}
+
+// mdSection is one H2 with its direct H3 children.
+type mdSection struct {
+	headings []Heading
+	line     int
 }
 
 // checkSchema enforces the v2 section contract: lowercase English H2/H3 outside
 // fenced templates, fixed H2 order, and the fixed H3 sub-key set per section.
-func checkSchema(p *Prompt, md MarkdownInfo, add func(Severity, string, ...any)) {
-	type section struct {
-		line     int
-		headings []Heading
+func checkSchema(p *Prompt, md *MarkdownInfo, add func(Severity, string, ...any)) {
+	sections, order := collectSections(md, add)
+	for _, required := range []string{"task", "output"} {
+		if sections[required] == nil {
+			add(Error, "missing H2 %q", required)
+		}
 	}
-	sections := map[string]*section{}
+	checkH2Order(order, sections, add)
+	checkSectionSubkeys(sections, add)
+	if s := sections["output"]; s != nil && !outputHasDelivery(p, s.line, md.Outline) {
+		add(Error, "output missing **交付：** line")
+	}
+}
+
+func collectSections(md *MarkdownInfo, add func(Severity, string, ...any)) (map[string]*mdSection, []string) {
+	sections := map[string]*mdSection{}
 	var order []string
 	current := ""
 	for _, h := range md.Outline {
@@ -214,7 +230,7 @@ func checkSchema(p *Prompt, md MarkdownInfo, add func(Severity, string, ...any))
 			current = h.Text
 			order = append(order, h.Text)
 			if sections[current] == nil {
-				sections[current] = &section{line: h.Line}
+				sections[current] = &mdSection{line: h.Line}
 			}
 		case 3:
 			if current == "" {
@@ -229,13 +245,10 @@ func checkSchema(p *Prompt, md MarkdownInfo, add func(Severity, string, ...any))
 			}
 		}
 	}
+	return sections, order
+}
 
-	for _, required := range []string{"task", "output"} {
-		if sections[required] == nil {
-			add(Error, "missing H2 %q", required)
-		}
-	}
-
+func checkH2Order(order []string, sections map[string]*mdSection, add func(Severity, string, ...any)) {
 	last := -1
 	for _, name := range order {
 		i := slices.Index(h2Order, name)
@@ -247,7 +260,9 @@ func checkSchema(p *Prompt, md MarkdownInfo, add func(Severity, string, ...any))
 		}
 		last = i
 	}
+}
 
+func checkSectionSubkeys(sections map[string]*mdSection, add func(Severity, string, ...any)) {
 	if s := sections["task"]; s != nil {
 		checkSubkeys("task", s.headings, add)
 	}
@@ -255,24 +270,29 @@ func checkSchema(p *Prompt, md MarkdownInfo, add func(Severity, string, ...any))
 		checkSubkeys("rules", s.headings, add)
 	}
 	if s := sections["workflow"]; s != nil {
-		for i, h := range s.headings {
-			if numberedHeading(h.Text) {
-				add(Error, "workflow phase must be unnumbered: %q at line %d", h.Text, h.Line)
-			}
-			if h.Text == "verify" && i != len(s.headings)-1 {
-				add(Error, "workflow ### verify must be the last heading")
-			}
-		}
+		checkWorkflowPhases(s.headings, add)
 	}
 	if s := sections["output"]; s != nil {
 		checkSubkeys("output", s.headings, add)
-		for i, h := range s.headings {
-			if h.Text == "hint" && i != len(s.headings)-1 {
-				add(Error, "output ### hint must be last")
-			}
+		checkHintLast(s.headings, add)
+	}
+}
+
+func checkWorkflowPhases(headings []Heading, add func(Severity, string, ...any)) {
+	for i, h := range headings {
+		if numberedHeading(h.Text) {
+			add(Error, "workflow phase must be unnumbered: %q at line %d", h.Text, h.Line)
 		}
-		if !outputHasDelivery(p, s.line, md) {
-			add(Error, "output missing **交付：** line")
+		if h.Text == "verify" && i != len(headings)-1 {
+			add(Error, "workflow ### verify must be the last heading")
+		}
+	}
+}
+
+func checkHintLast(headings []Heading, add func(Severity, string, ...any)) {
+	for i, h := range headings {
+		if h.Text == "hint" && i != len(headings)-1 {
+			add(Error, "output ### hint must be last")
 		}
 	}
 }
@@ -349,15 +369,15 @@ func numberedHeading(s string) bool {
 }
 
 // outputHasDelivery checks that the output section body contains the
-// **交付：** line. Lines are body-relative; Outline lines are file-relative.
-func outputHasDelivery(p *Prompt, outLine int, md MarkdownInfo) bool {
+// **交付：** line. Lines are body-relative; outline lines are file-relative.
+func outputHasDelivery(p *Prompt, outLine int, outline []Heading) bool {
 	bodyLines := strings.Split(p.Body, "\n")
 	start := outLine - p.FrontmatterLines - 1
 	if start < 0 || start >= len(bodyLines) {
 		return false
 	}
 	end := len(bodyLines)
-	for _, h := range md.Outline {
+	for _, h := range outline {
 		if h.Level == 2 && h.Line > outLine {
 			end = h.Line - p.FrontmatterLines - 1
 			break
