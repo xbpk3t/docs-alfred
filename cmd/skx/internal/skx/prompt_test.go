@@ -9,20 +9,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const sampleBody = `## What
+const sampleBody = `## task
 
-### Is
+### is
 对齐入口：先对齐再 PLAN。
 
-### Is not
+### is not
 不是直接给方案。
 
-## Output
+## output
 
-### Template
+**交付：** 对比与推荐。
+
+### template
 
 ` + "```markdown" + `
-### Comparison
+### comparison
 | A | B |
 ` + "```" + `
 `
@@ -43,7 +45,7 @@ func TestLoadPrompt(t *testing.T) {
 	assert.Equal(t, "choose", p.Name)
 	assert.Equal(t, "atom", p.Role)
 	assert.Equal(t, "Grill me 对齐入口", p.Desc)
-	assert.Contains(t, p.Body, "## Output")
+	assert.Contains(t, p.Body, "## output")
 	info := analyzeMarkdown(p.Body)
 	assert.Empty(t, info.H1)
 	assert.Empty(t, info.DuplicateH2)
@@ -51,7 +53,7 @@ func TestLoadPrompt(t *testing.T) {
 
 func TestLoadPromptCompositePipeline(t *testing.T) {
 	dir := t.TempDir()
-	content := "---\nrole: composite\ndesc: x\npipeline:\n  - a\n  - b\n---\n\n## Workflow\n\n### Step\n\n1. x\n"
+	content := "---\nrole: composite\ndesc: x\npipeline:\n  - a\n  - b\n---\n\n## workflow\n\n### step\n\n1. x\n"
 	path := filepath.Join(dir, "comp.md")
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 
@@ -117,7 +119,7 @@ func TestLoadPromptBOM(t *testing.T) {
 
 func TestLoadPromptIndentedDelimiterInsideBlockScalar(t *testing.T) {
 	dir := t.TempDir()
-	content := "---\nrole: composite\ndesc: |\n  step one\n  ---\n  step two\npipeline:\n  - b\n---\n\n## A\n"
+	content := "---\nrole: composite\ndesc: |\n  step one\n  ---\n  step two\npipeline:\n  - b\n---\n\n## task\n\n### is\n\nx\n"
 	path := writePrompt(t, dir, "a.md", content)
 
 	p, err := LoadPrompt(path)

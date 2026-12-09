@@ -22,6 +22,7 @@ type Prompt struct {
 	Name             string
 	Role             string
 	Desc             string
+	Internal         bool
 	Body             string
 	Pipeline         []string
 	UnknownKeys      []string
@@ -31,6 +32,7 @@ type Prompt struct {
 // MarkdownInfo is the structural summary used by skx check.
 type MarkdownInfo struct {
 	H1          []Heading
+	Outline     []Heading // every H1-H6 outside fences, in document order
 	DuplicateH2 []string
 	EmptyH2     []string
 	FenceIssues []string
@@ -40,8 +42,9 @@ type MarkdownInfo struct {
 // Heading is one markdown heading outside a fenced code block. Line is
 // file-relative when produced through analyzeMarkdownFrom with an offset.
 type Heading struct {
-	Text string
-	Line int
+	Text  string
+	Line  int
+	Level int
 }
 
 // frontmatter is the machine-readable envelope of a prompt file. Unknown keys
@@ -50,6 +53,7 @@ type frontmatter struct {
 	Extra    map[string]any `yaml:",inline"`
 	Role     string         `yaml:"role"`
 	Desc     string         `yaml:"desc"`
+	Internal bool           `yaml:"internal"`
 	Pipeline []string       `yaml:"pipeline"`
 }
 
@@ -83,13 +87,14 @@ func loadPrompt(path string) (*Prompt, error) {
 		Name:             PromptStem(path),
 		Role:             strings.TrimSpace(fm.Role),
 		Desc:             strings.TrimSpace(fm.Desc),
+		Internal:         fm.Internal,
 		Pipeline:         fm.Pipeline,
 		Body:             body,
 		FrontmatterLines: fmLines,
 	}
 	for k := range fm.Extra {
 		switch k {
-		case "role", "desc", "pipeline":
+		case "role", "desc", "internal", "pipeline":
 		default:
 			p.UnknownKeys = append(p.UnknownKeys, k)
 		}
@@ -203,8 +208,12 @@ func indexDir(dir string) (*dirIndex, error) {
 	idx := &dirIndex{routable: map[string]*Prompt{}}
 	for _, f := range files {
 		rel, relErr := filepath.Rel(dir, f)
-		hidden := relErr != nil || skipHidden(rel)
 		p, loadErr := loadPrompt(f)
+		// Dot-prefixed files are a naming convention for internal prompts;
+		// internal: true is the machine authority. check rejects the two
+		// disagreeing, so either form keeps the prompt out of routing.
+		internal := loadErr == nil && p.Internal
+		hidden := relErr != nil || skipHidden(rel) || internal
 		idx.entries = append(idx.entries, promptEntry{
 			path:   f,
 			prompt: p,
@@ -386,9 +395,10 @@ func analyzeMarkdownFrom(body string, lineOffset int) MarkdownInfo {
 			}
 		}
 		if h, ok := headingAt(line, i+1+lineOffset); ok {
+			info.Outline = append(info.Outline, Heading{Text: h.Text, Line: h.Line, Level: h.Level})
 			switch h.Level {
 			case 1:
-				info.H1 = append(info.H1, Heading{Line: h.Line, Text: h.Text})
+				info.H1 = append(info.H1, Heading{Line: h.Line, Text: h.Text, Level: h.Level})
 			case 2:
 				h2.next(h.Text, &info)
 			}

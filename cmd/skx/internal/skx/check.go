@@ -2,6 +2,8 @@ package skx
 
 import (
 	"fmt"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -41,9 +43,22 @@ type CheckResult struct {
 // HasErrors reports whether any blocking issue was found.
 func (r *CheckResult) HasErrors() bool { return r.Errors > 0 }
 
-// CheckDir validates every *.md under dir: frontmatter, no H1, body budget,
-// pipeline references, duplicate/empty H2, and fence balance. Warnings do not
-// fail the check; errors do.
+// h2Order is the fixed top-level schema. Optional sections may be omitted but
+// never reordered.
+var h2Order = []string{"task", "rules", "workflow", "output"}
+
+// h3Allowed is the fixed sub-key set per top-level section. Workflow phases
+// are free-form lowercase action names; verify is their optional last child.
+var h3Allowed = map[string][]string{
+	"task":   {"is", "is not", "input"},
+	"rules":  {"must", "must not"},
+	"output": {"template", "struct", "hint"},
+}
+
+// CheckDir validates every *.md under dir: frontmatter, internal/dot
+// consistency, the v2 section schema, no H1, body budget, pipeline references,
+// duplicate/empty H2, and fence balance. Warnings do not fail the check;
+// errors do.
 func CheckDir(dir string) (*CheckResult, error) {
 	idx, err := indexDir(dir)
 	if err != nil {
@@ -110,11 +125,21 @@ func checkPrompt(p *Prompt, routable map[string]*Prompt) []Issue {
 		add(Error, "unknown frontmatter key %q", k)
 	}
 
+	checkInternal(p, add)
 	checkRole(p, add)
 	checkPipeline(p, routable, add)
 	checkMarkdown(p, add)
 
 	return issues
+}
+
+// checkInternal enforces the one mechanical join between the dot filename
+// convention and the machine-readable internal flag.
+func checkInternal(p *Prompt, add func(Severity, string, ...any)) {
+	dot := strings.HasPrefix(filepath.Base(p.Path), ".")
+	if p.Internal != dot {
+		add(Error, "internal: %t must match dot filename %q", p.Internal, filepath.Base(p.Path))
+	}
 }
 
 func checkRole(p *Prompt, add func(Severity, string, ...any)) {
@@ -167,4 +192,182 @@ func checkMarkdown(p *Prompt, add func(Severity, string, ...any)) {
 	if md.Chars > BodyCharWarn {
 		add(Warning, "body %d chars > %d", md.Chars, BodyCharWarn)
 	}
+	checkSchema(p, md, add)
+}
+
+// checkSchema enforces the v2 section contract: lowercase English H2/H3 outside
+// fenced templates, fixed H2 order, and the fixed H3 sub-key set per section.
+func checkSchema(p *Prompt, md MarkdownInfo, add func(Severity, string, ...any)) {
+	type section struct {
+		line     int
+		headings []Heading
+	}
+	sections := map[string]*section{}
+	var order []string
+	current := ""
+	for _, h := range md.Outline {
+		switch h.Level {
+		case 2:
+			if !slices.Contains(h2Order, h.Text) {
+				add(Error, "unknown H2 %q at line %d", h.Text, h.Line)
+			}
+			current = h.Text
+			order = append(order, h.Text)
+			if sections[current] == nil {
+				sections[current] = &section{line: h.Line}
+			}
+		case 3:
+			if current == "" {
+				add(Error, "H3 %q at line %d appears before any H2", h.Text, h.Line)
+				continue
+			}
+			if !isLowerHeading(h.Text) {
+				add(Error, "heading must be lowercase English: %q at line %d", h.Text, h.Line)
+			}
+			if s := sections[current]; s != nil {
+				s.headings = append(s.headings, h)
+			}
+		}
+	}
+
+	for _, required := range []string{"task", "output"} {
+		if sections[required] == nil {
+			add(Error, "missing H2 %q", required)
+		}
+	}
+
+	last := -1
+	for _, name := range order {
+		i := slices.Index(h2Order, name)
+		if i < 0 {
+			continue
+		}
+		if i < last {
+			add(Error, "H2 %q out of order at line %d", name, sections[name].line)
+		}
+		last = i
+	}
+
+	if s := sections["task"]; s != nil {
+		checkSubkeys("task", s.headings, add)
+	}
+	if s := sections["rules"]; s != nil {
+		checkSubkeys("rules", s.headings, add)
+	}
+	if s := sections["workflow"]; s != nil {
+		for i, h := range s.headings {
+			if numberedHeading(h.Text) {
+				add(Error, "workflow phase must be unnumbered: %q at line %d", h.Text, h.Line)
+			}
+			if h.Text == "verify" && i != len(s.headings)-1 {
+				add(Error, "workflow ### verify must be the last heading")
+			}
+		}
+	}
+	if s := sections["output"]; s != nil {
+		checkSubkeys("output", s.headings, add)
+		for i, h := range s.headings {
+			if h.Text == "hint" && i != len(s.headings)-1 {
+				add(Error, "output ### hint must be last")
+			}
+		}
+		if !outputHasDelivery(p, s.line, md) {
+			add(Error, "output missing **交付：** line")
+		}
+	}
+}
+
+func checkSubkeys(sectionName string, headings []Heading, add func(Severity, string, ...any)) {
+	allowed := h3Allowed[sectionName]
+	for _, h := range headings {
+		if !slices.Contains(allowed, h.Text) {
+			add(Error, "H3 %q not allowed under %q at line %d", h.Text, sectionName, h.Line)
+		}
+	}
+	switch sectionName {
+	case "task":
+		if !hasHeading(headings, "is") {
+			add(Error, "task missing ### is")
+		}
+	case "rules":
+		if !hasHeading(headings, "must") {
+			add(Error, "rules missing ### must")
+		}
+	case "output":
+		n := 0
+		for _, h := range headings {
+			if h.Text == "template" || h.Text == "struct" {
+				n++
+			}
+		}
+		if n != 1 {
+			add(Error, "output must contain exactly one of ### template / ### struct")
+		}
+	}
+	last := -1
+	for _, h := range headings {
+		i := slices.Index(allowed, h.Text)
+		if i < 0 {
+			continue
+		}
+		if i <= last {
+			add(Error, "H3 %q out of order under %q at line %d", h.Text, sectionName, h.Line)
+		}
+		last = i
+	}
+}
+
+func hasHeading(headings []Heading, text string) bool {
+	for _, h := range headings {
+		if h.Text == text {
+			return true
+		}
+	}
+	return false
+}
+
+// isLowerHeading accepts lowercase ASCII only: no uppercase, no CJK, no
+// non-ASCII. Output templates are fenced and never reach this check.
+func isLowerHeading(s string) bool {
+	for _, r := range s {
+		if r > 127 {
+			return false
+		}
+		if r >= 'A' && r <= 'Z' {
+			return false
+		}
+	}
+	return true
+}
+
+func numberedHeading(s string) bool {
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return i > 0 && i < len(s) && (s[i] == '.' || s[i] == ')')
+}
+
+// outputHasDelivery checks that the output section body contains the
+// **交付：** line. Lines are body-relative; Outline lines are file-relative.
+func outputHasDelivery(p *Prompt, outLine int, md MarkdownInfo) bool {
+	bodyLines := strings.Split(p.Body, "\n")
+	start := outLine - p.FrontmatterLines - 1
+	if start < 0 || start >= len(bodyLines) {
+		return false
+	}
+	end := len(bodyLines)
+	for _, h := range md.Outline {
+		if h.Level == 2 && h.Line > outLine {
+			end = h.Line - p.FrontmatterLines - 1
+			break
+		}
+	}
+	if end > len(bodyLines) {
+		end = len(bodyLines)
+	}
+	if end <= start {
+		return false
+	}
+	return strings.Contains(strings.Join(bodyLines[start:end], "\n"), "**交付：**")
 }

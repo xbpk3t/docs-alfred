@@ -71,6 +71,7 @@ func newRootCmd() *cobra.Command {
 
 	root.AddCommand(newCheckCmd(flags))
 	root.AddCommand(newGraphCmd(flags))
+	root.AddCommand(newListCmd(flags))
 	root.AddCommand(newStatsCmd(flags))
 	root.AddCommand(newRouteCmd(flags))
 
