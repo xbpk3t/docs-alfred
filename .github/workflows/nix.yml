@@ -2,9 +2,27 @@ name: Nix
 
 on:
   pull_request:
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "gomod2nix.toml"
+      - "**/*.go"
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/**"
+      - ".github/workflows/nix.yml"
   push:
     branches:
       - main
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "gomod2nix.toml"
+      - "**/*.go"
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/**"
+      - ".github/workflows/nix.yml"
 
 permissions:
   contents: read
