@@ -12,35 +12,6 @@ import (
 // MapRelPath is the dots-side location of the L1 adr map.
 const MapRelPath = ".github/workspace/adr-map.yml"
 
-// ResolveDocsRoot resolves the docs repo root.
-// Priority: flag > DOCS_ROOT > cwd (if it looks like docs) > dotsRoot/../docs
-// > ~/Desktop/docs.
-func ResolveDocsRoot(flag, dotsRoot string) (string, error) {
-	if v := strings.TrimSpace(flag); v != "" {
-		return validateDocsRoot(v, "--docs-root")
-	}
-	if v := strings.TrimSpace(os.Getenv("DOCS_ROOT")); v != "" {
-		return validateDocsRoot(v, "DOCS_ROOT")
-	}
-	if cwd, err := os.Getwd(); err == nil && isDocsRoot(cwd) {
-		return filepath.Abs(cwd)
-	}
-	if strings.TrimSpace(dotsRoot) != "" {
-		candidate := filepath.Join(dotsRoot, "..", "docs")
-		if isDocsRoot(candidate) {
-			return filepath.Abs(candidate)
-		}
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		candidate := filepath.Join(home, "Desktop", "docs")
-		if isDocsRoot(candidate) {
-			return filepath.Abs(candidate)
-		}
-	}
-
-	return "", fmt.Errorf("docs repo not found (set --docs-root or DOCS_ROOT, or run inside the docs repo)")
-}
-
 // ResolveDotsRoot resolves the dots repo root.
 // Priority: flag > DOTS_ROOT > git root of cwd.
 func ResolveDotsRoot(flag string) (string, error) {
@@ -66,18 +37,6 @@ func MapPath(dotsRoot string) string {
 	return filepath.Join(dotsRoot, filepath.FromSlash(MapRelPath))
 }
 
-func validateDocsRoot(path, source string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	if !isDocsRoot(abs) {
-		return "", fmt.Errorf("%s: %s is not a docs repo (missing data/gh)", source, abs)
-	}
-
-	return abs, nil
-}
-
 func validateDotsRoot(path, source string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -88,14 +47,6 @@ func validateDotsRoot(path, source string) (string, error) {
 	}
 
 	return abs, nil
-}
-
-func isDocsRoot(path string) bool {
-	// #nosec G703 -- path comes from --docs-root/DOCS_ROOT/cwd and is only
-	// stat'ed to probe for the repo layout; nothing is read or written.
-	info, err := os.Stat(filepath.Join(path, "data", "gh"))
-
-	return err == nil && info.IsDir()
 }
 
 func isDotsRoot(path string) bool {

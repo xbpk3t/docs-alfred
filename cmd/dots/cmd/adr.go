@@ -6,11 +6,11 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/xbpk3t/docs-alfred/internal/docs/adr"
+	ghindex "github.com/xbpk3t/docs-alfred/internal/gh/index"
 	"github.com/xbpk3t/docs-alfred/pkg/output"
 )
 
 type adrFlags struct {
-	docsRoot string
 	dotsRoot string
 	mapPath  string
 	fromPath []string
@@ -19,13 +19,20 @@ type adrFlags struct {
 	check    bool
 }
 
+// Catalog source. Production always reads the published gh.yml artifact;
+// tests point these at a local server.
+var (
+	adrCatalogURL   = ghindex.DefaultConfigURL
+	adrCatalogCache = ghindex.DefaultConfigPath
+)
+
 func newAdrCmd() *cobra.Command {
 	flags := &adrFlags{}
 
 	cmd := &cobra.Command{
 		Use:   "adr [TOPIC...]",
-		Short: "Read dots architecture decision records from docs data/gh",
-		Long: `Read dots architecture decision records from docs data/gh topics.
+		Short: "Read dots architecture decision records from the gh.yml catalog",
+		Long: `Read dots architecture decision records from the published gh.yml catalog.
 
 Modes (exactly one, unless --list is omitted with no selector):
 
@@ -33,7 +40,7 @@ Modes (exactly one, unless --list is omitted with no selector):
   dots adr --from-path <path|dir>...  resolve L1 paths via the dots adr map
   dots adr --pkg <nixpkgs name>...    reverse-lookup a package/option to its topic
   dots adr --list                     list the map's L1 topics
-  dots adr --check                    validate the map against the dots repo and data/gh
+  dots adr --check                    validate the map against the dots repo and gh.yml
 
 L2 (home/services) is deliberately deferred: use --pkg or an explicit topic.`,
 		SilenceUsage:  true,
@@ -43,7 +50,6 @@ L2 (home/services) is deliberately deferred: use --pkg or an explicit topic.`,
 		},
 	}
 
-	cmd.Flags().StringVar(&flags.docsRoot, "docs-root", "", "docs repo root (default: $DOCS_ROOT, cwd, ../docs, ~/Desktop/docs)")
 	cmd.Flags().StringVar(&flags.dotsRoot, "dots-root", "", "dots repo root (default: $DOTS_ROOT, cwd git root)")
 	cmd.Flags().StringVar(&flags.mapPath, "map", "", "adr map path (default: <dots-root>/.github/workspace/adr-map.yml)")
 	cmd.Flags().StringSliceVar(&flags.fromPath, "from-path", nil, "resolve L1 path(s) or directory via the map")
@@ -73,11 +79,7 @@ func runAdr(cmd *cobra.Command, args []string, flags *adrFlags) error {
 		dotsRoot = ""
 	}
 
-	docsRoot, err := adr.ResolveDocsRoot(flags.docsRoot, dotsRoot)
-	if err != nil {
-		return err
-	}
-	cat, err := adr.LoadCatalog(adr.DocsGHPath(docsRoot))
+	cat, err := adr.LoadRemoteCatalog(adrCatalogURL, adrCatalogCache)
 	if err != nil {
 		return err
 	}
@@ -88,15 +90,15 @@ func runAdr(cmd *cobra.Command, args []string, flags *adrFlags) error {
 	case flags.list:
 		return runAdrList(flags, format, dotsRoot, cat)
 	case len(flags.fromPath) > 0:
-		return runAdrFromPath(flags, format, dotsRoot, docsRoot, cat)
+		return runAdrFromPath(flags, format, dotsRoot, cat)
 	case len(flags.pkgs) > 0:
-		return runAdrPkgs(flags, format, docsRoot, cat)
+		return runAdrPkgs(flags, format, cat)
 	default:
 		keys, err := cat.ResolveTopics(args, adr.Defaults{Tag: "infra", Type: "nixos"})
 		if err != nil {
 			return err
 		}
-		res := adr.BuildResult(keys, cat, docsRoot)
+		res := adr.BuildResult(keys, cat)
 		return writeResult(format, res)
 	}
 }
@@ -148,7 +150,7 @@ func runAdrCheck(flags *adrFlags, format, dotsRoot string, cat *adr.Catalog) err
 	return nil
 }
 
-func runAdrFromPath(flags *adrFlags, format, dotsRoot, docsRoot string, cat *adr.Catalog) error {
+func runAdrFromPath(flags *adrFlags, format, dotsRoot string, cat *adr.Catalog) error {
 	m, err := loadMap(flags, dotsRoot)
 	if err != nil {
 		return err
@@ -157,11 +159,10 @@ func runAdrFromPath(flags *adrFlags, format, dotsRoot, docsRoot string, cat *adr
 	if err != nil {
 		return err
 	}
-	res.DocsRoot = docsRoot
 	return writeResult(format, res)
 }
 
-func runAdrPkgs(flags *adrFlags, format, docsRoot string, cat *adr.Catalog) error {
+func runAdrPkgs(flags *adrFlags, format string, cat *adr.Catalog) error {
 	keys := make([]adr.TopicKey, 0)
 	seen := make(map[adr.TopicKey]bool)
 	for _, name := range flags.pkgs {
@@ -176,7 +177,7 @@ func runAdrPkgs(flags *adrFlags, format, docsRoot string, cat *adr.Catalog) erro
 			}
 		}
 	}
-	res := adr.BuildResult(keys, cat, docsRoot)
+	res := adr.BuildResult(keys, cat)
 	return writeResult(format, res)
 }
 

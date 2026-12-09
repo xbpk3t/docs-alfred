@@ -34,9 +34,10 @@ dots adr --pkg <nixpkgs name>        # reverse-lookup a package/option to its to
 dots adr --check                     # validate the map and L1 coverage
 ```
 
-`dots adr` reads topic-level records from the docs repo `data/gh`. L1
-(architecture paths) is map-driven via `<dots>/.github/workspace/adr-map.yml`;
-L2 (home/services) is deliberately deferred — use `--pkg` or an explicit topic.
+`dots adr` reads topic-level records from the published `gh.yml` catalog
+(`https://docs.lucc.dev/gh.yml`, cached for 24h). L1 (architecture paths) is
+map-driven via `<dots>/.github/workspace/adr-map.yml`; L2 (home/services) is
+deliberately deferred — use `--pkg` or an explicit topic.
 
 ## data-cli
 

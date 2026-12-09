@@ -24,7 +24,7 @@ type CheckResult struct {
 	OK       bool         `json:"ok"`
 }
 
-// Check validates the map against the dots repo and data/gh catalog.
+// Check validates the map against the dots repo and gh.yml catalog.
 func Check(dotsRoot string, m *Map, cat *Catalog) (*CheckResult, error) {
 	if err := m.Validate(); err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func Check(dotsRoot string, m *Map, cat *Catalog) (*CheckResult, error) {
 	return res, nil
 }
 
-// checkRuleTopics verifies that every rule target exists in data/gh.
+// checkRuleTopics verifies that every rule target exists in gh.yml.
 func checkRuleTopics(m *Map, cat *Catalog, addErr func(CheckError)) {
 	for i, rule := range m.Rules {
 		for _, raw := range rule.Topics {
@@ -59,7 +59,7 @@ func checkRuleTopics(m *Map, cat *Catalog, addErr func(CheckError)) {
 			if _, ok := cat.Lookup(k); !ok {
 				addErr(CheckError{
 					Rule:    strings.Join(rule.Paths, ","),
-					Message: fmt.Sprintf("rules[%d]: topic %s not found in data/gh", i, k),
+					Message: fmt.Sprintf("rules[%d]: topic %s not found in gh.yml", i, k),
 				})
 			}
 		}

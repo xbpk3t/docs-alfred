@@ -35,9 +35,8 @@ type PathMatch struct {
 
 // Result is the output of a topic/package/path lookup.
 type Result struct {
-	DocsRoot string        `json:"docsRoot,omitempty"`
-	Topics   []TopicOutput `json:"topics"`
-	Matches  []PathMatch   `json:"matches,omitempty"`
+	Topics  []TopicOutput `json:"topics"`
+	Matches []PathMatch   `json:"matches,omitempty"`
 }
 
 // ListEntry is one row of `dots adr --list`.
@@ -55,8 +54,8 @@ type ListResult struct {
 }
 
 // BuildResult builds the output for keys, preserving key order.
-func BuildResult(keys []TopicKey, cat *Catalog, docsRoot string) *Result {
-	res := &Result{DocsRoot: docsRoot, Topics: make([]TopicOutput, 0, len(keys))}
+func BuildResult(keys []TopicKey, cat *Catalog) *Result {
+	res := &Result{Topics: make([]TopicOutput, 0, len(keys))}
 	for _, k := range keys {
 		t, ok := cat.Lookup(k)
 		if !ok {
@@ -141,7 +140,7 @@ func ResolvePaths(dotsRoot string, paths []string, m *Map, cat *Catalog) (*Resul
 		return r.res, nil
 	}
 	sort.Slice(r.keys, func(i, j int) bool { return r.keys[i].String() < r.keys[j].String() })
-	r.res.Topics = BuildResult(r.keys, r.cat, "").Topics
+	r.res.Topics = BuildResult(r.keys, r.cat).Topics
 
 	return r.res, nil
 }
@@ -224,7 +223,7 @@ func BuildList(m *Map, cat *Catalog) (*ListResult, error) {
 				return nil, err
 			}
 			if _, ok := cat.Lookup(k); !ok {
-				return nil, fmt.Errorf("topic %s not found in data/gh", k)
+				return nil, fmt.Errorf("topic %s not found in gh.yml", k)
 			}
 			if !seen[k] {
 				seen[k] = true

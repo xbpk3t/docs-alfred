@@ -49,6 +49,24 @@ func LoadCatalog(ghDir string) (*Catalog, error) {
 		return nil, fmt.Errorf("load data/gh: %w", err)
 	}
 
+	return LoadCatalogFromRepos(repos), nil
+}
+
+// LoadRemoteCatalog loads the catalog from the published gh.yml artifact.
+// The cache keeps its 24h TTL semantics from ghindex.Manager, so the
+// 1.6MB download happens at most once a day.
+func LoadRemoteCatalog(url, cachePath string) (*Catalog, error) {
+	m := ghindex.NewManager(cachePath, url)
+	if err := m.LoadWithCacheTTL(); err != nil {
+		return nil, fmt.Errorf("load gh.yml %s: %w", url, err)
+	}
+
+	return LoadCatalogFromRepos(m.ConfigRepos()), nil
+}
+
+// LoadCatalogFromRepos indexes already-loaded gh config sections. It is the
+// single catalog builder shared by the local and remote loaders.
+func LoadCatalogFromRepos(repos ghindex.ConfigRepos) *Catalog {
 	c := &Catalog{
 		Topics: make(map[TopicKey]*Topic),
 		Nix:    make(map[string][]TopicKey),
@@ -92,7 +110,7 @@ func LoadCatalog(ghDir string) (*Catalog, error) {
 		}
 	}
 
-	return c, nil
+	return c
 }
 
 // Lookup returns a topic by key.
@@ -137,12 +155,12 @@ func (c *Catalog) ResolveTopics(selectors []string, d Defaults) ([]TopicKey, err
 		}
 		if _, ok := c.Lookup(k); !ok {
 			if strings.Contains(sel, "/") {
-				return nil, fmt.Errorf("topic %s not found in data/gh", k)
+				return nil, fmt.Errorf("topic %s not found in gh.yml", k)
 			}
 			matches := c.findByTopic(sel)
 			switch len(matches) {
 			case 0:
-				return nil, fmt.Errorf("topic %s not found in data/gh", k)
+				return nil, fmt.Errorf("topic %s not found in gh.yml", k)
 			case 1:
 				k = matches[0]
 			default:
@@ -184,7 +202,7 @@ func (c *Catalog) ResolvePkg(name string) ([]TopicKey, error) {
 
 	keys := c.Nix[short]
 	if len(keys) == 0 {
-		return nil, fmt.Errorf("no data/gh topic lists nix package %q", short)
+		return nil, fmt.Errorf("no gh.yml topic lists nix package %q", short)
 	}
 
 	var out []TopicKey

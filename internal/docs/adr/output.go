@@ -13,9 +13,6 @@ import (
 func WriteResultText(w io.Writer, res *Result) error {
 	var b strings.Builder
 	b.WriteString("# dots adr\n")
-	if res.DocsRoot != "" {
-		fmt.Fprintf(&b, "docs-root: %s\n", res.DocsRoot)
-	}
 	if len(res.Matches) > 0 {
 		b.WriteString("\nmatched:\n")
 		for _, m := range res.Matches {
