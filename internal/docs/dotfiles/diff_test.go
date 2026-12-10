@@ -140,11 +140,11 @@ func TestClassify_FalsePkg_SharedContradiction(t *testing.T) {
 	assert.Equal(t, []string{"core"}, diff.FalsePkgConflict["procs"])
 	assert.Len(t, diff.Issues, 1)
 	assert.Contains(t, diff.Issues[0].Message, "false-pkg-conflict")
-	assert.Contains(t, diff.Issues[0].Message, "isDotfiles: false")
+	assert.Contains(t, diff.Issues[0].Message, "isDots: false")
 }
 
 func TestClassify_FalsePkg_HasDfOnlyContradiction(t *testing.T) {
-	// A package that exists in GH (as isDotfiles: false) AND in dotfiles
+	// A package that exists in GH (as isDots: false) AND in dotfiles
 	// but the category is df-only (dotfiles only, not in GH map).
 	// Actually this case can't happen by construction: if it's in ghMap
 	// it would have GHCats. So the df-only branch is unaffected.
@@ -301,7 +301,7 @@ func TestFilterGhOnlyCategories_ExcludesNoDotfiles(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(ghDir, "ghonly"), 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(ghDir, "ghonly", "type.yml"),
-		[]byte("- isDotfiles: false\n"),
+		[]byte("- isDots: false\n"),
 		0o600,
 	))
 
@@ -322,7 +322,7 @@ func TestFilterGhOnlyCategories_KeepsNormalCategory(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(ghDir, "normal"), 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(ghDir, "normal", "type.yml"),
-		[]byte("- isDotfiles: true\n"),
+		[]byte("- isDots: true\n"),
 		0o600,
 	))
 
@@ -360,13 +360,13 @@ func TestFilterGhOnlyCategories_MixedExclusion(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(ghDir, "excluded"), 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(ghDir, "excluded", "type.yml"),
-		[]byte("- isDotfiles: false\n"),
+		[]byte("- isDots: false\n"),
 		0o600,
 	))
 	require.NoError(t, os.MkdirAll(filepath.Join(ghDir, "kept"), 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(ghDir, "kept", "type.yml"),
-		[]byte("- isDotfiles: true\n"),
+		[]byte("- isDots: true\n"),
 		0o600,
 	))
 

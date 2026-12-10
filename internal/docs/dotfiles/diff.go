@@ -85,7 +85,7 @@ func DiffCategories(ghCats, dfCats []string) CatDiff {
 			diff.Issues = append(diff.Issues, checkutil.Issue{
 				File:     "category:" + cat,
 				Severity: checkutil.SeverityError,
-				Message:  "exists in data/gh/ but not in dotfiles — add isDotfiles: false to its types if intentional",
+				Message:  "exists in data/gh/ but not in dotfiles — add isDots: false to its types if intentional",
 			})
 		}
 	}
@@ -102,7 +102,7 @@ func DiffCategories(ghCats, dfCats []string) CatDiff {
 
 // DiffNix compares GH and dotfiles nix package data.
 // ghMap and dfMap are pkg → categories maps.
-// falsePkgs is the set of packages marked isDotfiles: false.
+// falsePkgs is the set of packages marked isDots: false.
 // selfBuilt is the set of self-built packages to exclude.
 func DiffNix(ghMap, dfMap map[string][]string, falsePkgs, selfBuilt map[string]bool) NixDiff {
 	pkgState := make(map[string]*pkgPresence)
@@ -225,7 +225,7 @@ func classify(pkgState map[string]*pkgPresence, dotfilesFalsePkgs map[string]boo
 				diff.Issues = append(diff.Issues, checkutil.Issue{
 					File:     "data/gh",
 					Severity: checkutil.SeverityError,
-					Message:  fmt.Sprintf("false-pkg-conflict: %s is marked isDotfiles: false but exists in dotfiles (%s)", pkg, strings.Join(p.DFCats, ", ")),
+					Message:  fmt.Sprintf("false-pkg-conflict: %s is marked isDots: false but exists in dotfiles (%s)", pkg, strings.Join(p.DFCats, ", ")),
 				})
 			} else if hasOverlap(p.GHCats, p.DFCats) {
 				diff.Shared++
@@ -261,7 +261,7 @@ func hasOverlap(a, b []string) bool {
 }
 
 // FilterGhOnlyCategories removes GH-only categories where all YAML types
-// have isDotfiles: false (intentional exclusion).
+// have isDots: false (intentional exclusion).
 // Returns the filtered CatDiff and any error from YAML parsing.
 func FilterGhOnlyCategories(diff *CatDiff, ghDir string) (*CatDiff, error) {
 	filtered := &CatDiff{
@@ -300,7 +300,7 @@ func FilterGhOnlyCategories(diff *CatDiff, ghDir string) (*CatDiff, error) {
 	return filtered, nil
 }
 
-// allYAMLNoDotfiles checks if all YAML files in a directory have isDotfiles: false.
+// allYAMLNoDotfiles checks if all YAML files in a directory have isDots: false.
 func allYAMLNoDotfiles(dir string) (bool, error) {
 	files, err := fileutil.ListYAMLFiles(dir)
 	if err != nil {
@@ -318,7 +318,7 @@ func allYAMLNoDotfiles(dir string) (bool, error) {
 	return true, nil
 }
 
-// yamlFileNoDotfiles checks if all YAML documents in a file have isDotfiles: false.
+// yamlFileNoDotfiles checks if all YAML documents in a file have isDots: false.
 func yamlFileNoDotfiles(path string) (bool, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -335,8 +335,8 @@ func yamlFileNoDotfiles(path string) (bool, error) {
 			return false, fmt.Errorf("decode %s: %w", path, err)
 		}
 		for _, section := range doc {
-			isDotfiles, ok := section["isDotfiles"].(bool)
-			if !ok || isDotfiles {
+			isDots, ok := section["isDots"].(bool)
+			if !ok || isDots {
 				return false, nil
 			}
 		}

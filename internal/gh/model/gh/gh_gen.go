@@ -36,8 +36,8 @@ type Repo struct {
 	// Doc corresponds to the JSON schema field "doc".
 	Doc *string `json:"doc,omitempty,omitzero" yaml:"doc,omitempty" mapstructure:"doc,omitempty"`
 
-	// IsDotfiles corresponds to the JSON schema field "isDotfiles".
-	IsDotfiles *bool `json:"isDotfiles,omitempty,omitzero" yaml:"isDotfiles,omitempty" mapstructure:"isDotfiles,omitempty"`
+	// IsDots corresponds to the JSON schema field "isDots".
+	IsDots *bool `json:"isDots,omitempty,omitzero" yaml:"isDots,omitempty" mapstructure:"isDots,omitempty"`
 
 	// Nix corresponds to the JSON schema field "nix".
 	Nix *string `json:"nix,omitempty,omitzero" yaml:"nix,omitempty" mapstructure:"nix,omitempty"`

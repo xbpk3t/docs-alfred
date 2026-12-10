@@ -39,7 +39,7 @@ func LoadGHCategories(ghDir string) ([]string, error) {
 	return cats, nil
 }
 
-// LoadGHFalsePkgs returns the set of packages marked isDotfiles: false in GH data.
+// LoadGHFalsePkgs returns the set of packages marked isDots: false in GH data.
 func LoadGHFalsePkgs(ghRoot string) (map[string]bool, error) {
 	_, falsePkgs, err := ghdata.LoadNixData(ghRoot)
 	if err != nil {

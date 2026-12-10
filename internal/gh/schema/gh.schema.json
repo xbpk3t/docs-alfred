@@ -46,7 +46,7 @@
         "nix": { "type": "string", "pattern": "^https?://" },
         "doc": { "type": "string", "pattern": "^https?://" },
         "score": { "type": "integer", "minimum": 0, "maximum": 5 },
-        "isDotfiles": { "type": "boolean" },
+        "isDots": { "type": "boolean" },
         "zk": { "type": "string" },
         "record": { "type": "array", "items": { "$ref": "#/$defs/record" } },
         "rel": { "type": "array", "items": { "$ref": "#/$defs/repo" } },

@@ -15,7 +15,7 @@ import (
 func TestAdv_RoundTripWithNestedRel(t *testing.T) {
 	src := `- type: tool
   tag: kernel
-  isDotfiles: true
+  isDots: true
   topics:
     - topic: kernel-tools
       kind: tools

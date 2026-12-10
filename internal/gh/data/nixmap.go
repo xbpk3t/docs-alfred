@@ -16,8 +16,8 @@ func loadRepos(ghRoot string) (ghindex.Repos, error) {
 }
 
 // LoadNixData loads GH data in one pass and returns the nix map plus the
-// isDotfiles:false escape-hatch set. Prefer this over calling GHNixMap and
-// IsDotfilesFalsePkgs separately when you need both.
+// isDots:false escape-hatch set. Prefer this over calling GHNixMap and
+// IsDotsFalsePkgs separately when you need both.
 func LoadNixData(ghRoot string) (ghMap map[string]map[string]bool, falsePkgs map[string]bool, err error) {
 	repos, err := loadRepos(ghRoot)
 	if err != nil {
@@ -44,7 +44,7 @@ func LoadNixData(ghRoot string) (ghMap map[string]map[string]bool, falsePkgs map
 		}
 		ghMap[cat][short] = true
 
-		if r.IsDotfiles != nil && !*r.IsDotfiles {
+		if r.IsDots != nil && !*r.IsDots {
 			falsePkgs[short] = true
 		}
 	}
