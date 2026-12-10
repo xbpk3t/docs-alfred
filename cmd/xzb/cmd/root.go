@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"github.com/xbpk3t/docs-alfred/pkg/fileutil"
+	"os"
 	"strings"
 	"time"
 
@@ -141,8 +141,8 @@ func newSyncD1Cmd() *cobra.Command {
 	cmd.Flags().StringVar(&flags.accountID, "account-id", "", "Cloudflare account ID; fallback CLOUDFLARE_ACCOUNT_ID")
 	cmd.Flags().StringVar(&flags.apiToken, "api-token", "", "Cloudflare API token; fallback CLOUDFLARE_API_TOKEN")
 	cmd.Flags().StringVar(&flags.databaseID, "database-id", "", "D1 database ID; fallback D1_DATABASE_ID")
-	cmd.Flags().StringVar(&flags.wranglerConfig, "wrangler-config", "", "Wrangler TOML path used to resolve the D1 database ID")
-	cmd.Flags().StringVar(&flags.binding, "binding", "FINANCE_DB", "D1 binding name in wrangler.toml")
+	cmd.Flags().StringVar(&flags.wranglerConfig, "wrangler-config", "", "Legacy Wrangler TOML path used to resolve the D1 database ID (prefer --database-id)")
+	cmd.Flags().StringVar(&flags.binding, "binding", "FINANCE_DB", "D1 binding name in the legacy wrangler TOML")
 	cmd.Flags().BoolVar(&flags.dryRun, "dry-run", false, "Parse and summarize without writing D1")
 	cmd.Flags().IntVar(&flags.limit, "limit", 0, "Debug guard: only process first N parsed records")
 	cmd.Flags().BoolVar(&flags.confirmRealWrite, "confirm-real-write", false, "Required for non-dry-run writes")

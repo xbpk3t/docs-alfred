@@ -680,9 +680,9 @@ func TestNewHuntUploaderR2WithoutConfigErrors(t *testing.T) {
 }
 
 func TestNewHuntUploaderR2WithConfig(t *testing.T) {
-	t.Setenv("R2_AK", "ak")
-	t.Setenv("R2_SK", "sk")
-	t.Setenv("R2_ENDPOINT", "https://acct.r2.cloudflarestorage.com")
+	t.Setenv("R2_ACCESS_KEY_ID", "ak")
+	t.Setenv("R2_SECRET_ACCESS_KEY", "sk")
+	t.Setenv("R2_ENDPOINT_URL", "https://acct.r2.cloudflarestorage.com")
 	hc := &huntRunConfig{
 		publish: rss.HuntPublishConfig{Drivers: []string{"r2"}, Expiration: "72h"},
 		r2cfg:   rss.R2Config{Bucket: "docs-wiki", PublicBaseURL: "https://dw.lucc.dev"},

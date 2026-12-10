@@ -228,12 +228,11 @@ func TestR2ConfigLitterConfigRequiresPublicBase(t *testing.T) {
 }
 
 func TestR2ConfigLitterConfigReadsEnvCredentials(t *testing.T) {
-	// Pin every name in the fallback chains so an ambient CF_R2_* / R2_SK in
-	// the developer shell cannot leak into the assertions.
-	t.Setenv("R2_AK", "ak")
-	t.Setenv("R2_SK", "")
-	t.Setenv("R2_KEY", "sk")
-	t.Setenv("R2_ENDPOINT", "https://acct.r2.cloudflarestorage.com")
+	// Pin the standard names so an ambient R2_* value in the developer shell
+	// cannot leak into the assertions.
+	t.Setenv("R2_ACCESS_KEY_ID", "ak")
+	t.Setenv("R2_SECRET_ACCESS_KEY", "sk")
+	t.Setenv("R2_ENDPOINT_URL", "https://acct.r2.cloudflarestorage.com")
 
 	got, err := R2Config{Bucket: "media", PublicBaseURL: "https://media.example"}.LitterConfig()
 
@@ -256,10 +255,10 @@ func TestHandledURLsByLineIgnoresTrnsEntries(t *testing.T) {
 }
 
 func TestR2ConfigLitterConfigDerivesEndpointFromCFAccount(t *testing.T) {
-	t.Setenv("R2_AK", "ak")
-	t.Setenv("R2_SK", "sk")
-	t.Setenv("R2_ENDPOINT", "")
-	t.Setenv("CF_ACCOUNT", "0123456789abcdef0123456789abcdef")
+	t.Setenv("R2_ACCESS_KEY_ID", "ak")
+	t.Setenv("R2_SECRET_ACCESS_KEY", "sk")
+	t.Setenv("R2_ENDPOINT_URL", "")
+	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "0123456789abcdef0123456789abcdef")
 
 	got, err := R2Config{Bucket: "media", PublicBaseURL: "https://media.example"}.LitterConfig()
 

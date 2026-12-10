@@ -38,8 +38,8 @@ type Config struct {
 
 // R2Config points the digest at the R2 bucket holding media artifacts:
 // transcript pages uploaded by rss2nl and transcripts uploaded by the digest.
-// Credentials come from the environment (R2_AK/R2_SK with CF_R2_AK/CF_R2_SK
-// fallback), never from YAML.
+// Credentials come from the environment (R2_ACCESS_KEY_ID /
+// R2_SECRET_ACCESS_KEY), never from YAML.
 type R2Config struct {
 	Bucket        string `yaml:"bucket,omitempty"`
 	PublicBaseURL string `yaml:"publicBaseUrl,omitempty"`
@@ -64,10 +64,10 @@ func (c R2Config) LitterConfig() (*litter.R2Config, error) {
 		return nil, errors.New("r2: publicBaseUrl is required when bucket is set")
 	}
 	endpoint := resolveR2Endpoint(c)
-	ak := firstEnv("R2_AK", "CF_R2_AK")
-	sk := firstEnv("R2_SK", "R2_KEY", "CF_R2_SK")
+	ak := os.Getenv("R2_ACCESS_KEY_ID")
+	sk := os.Getenv("R2_SECRET_ACCESS_KEY")
 	if endpoint == "" || ak == "" || sk == "" {
-		return nil, errors.New("r2: missing credentials (need R2_AK with R2_SK/R2_KEY/CF_R2_SK, and an endpoint)")
+		return nil, errors.New("r2: missing credentials (need R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and an endpoint)")
 	}
 
 	return &litter.R2Config{
@@ -80,26 +80,17 @@ func (c R2Config) LitterConfig() (*litter.R2Config, error) {
 	}, nil
 }
 
-func firstEnv(names ...string) string {
-	for _, name := range names {
-		if v := os.Getenv(name); v != "" {
-			return v
-		}
-	}
-
-	return ""
-}
-
-// resolveR2Endpoint takes the endpoint from config, else R2_ENDPOINT, else the
-// Cloudflare account id (CF_ACCOUNT), so the account id stays out of YAML.
+// resolveR2Endpoint takes the endpoint from config, else R2_ENDPOINT_URL, else
+// the Cloudflare account id (CLOUDFLARE_ACCOUNT_ID), so the account id stays
+// out of YAML.
 func resolveR2Endpoint(c R2Config) string {
 	if c.Endpoint != "" {
 		return c.Endpoint
 	}
-	if endpoint := os.Getenv("R2_ENDPOINT"); endpoint != "" {
+	if endpoint := os.Getenv("R2_ENDPOINT_URL"); endpoint != "" {
 		return endpoint
 	}
-	if account := os.Getenv("CF_ACCOUNT"); account != "" {
+	if account := os.Getenv("CLOUDFLARE_ACCOUNT_ID"); account != "" {
 		return "https://" + account + ".r2.cloudflarestorage.com"
 	}
 
