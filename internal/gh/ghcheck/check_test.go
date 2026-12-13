@@ -202,6 +202,47 @@ func TestRunCheck_ManyTopics(t *testing.T) {
 	require.Empty(t, result.Issues)
 }
 
+func TestRunCheck_DuplicateTopicSameFile(t *testing.T) {
+	// Inline comments must be stripped: both lines are topic "memory".
+	dir := t.TempDir()
+	writeYAML(t, dir, "dup.yml", `- topic: memory # 物理内存
+  kind: mech
+- topic: memory # 虚拟内存
+  kind: mech
+`)
+	result, err := RunCheckWithOptions(dir, CheckOptions{})
+	require.NoError(t, err)
+	require.Len(t, result.Issues, 1)
+	assert.Equal(t, checkutil.SeverityError, result.Issues[0].Severity)
+	assert.Equal(t, "dup.yml", result.Issues[0].File)
+	assert.Contains(t, result.Issues[0].Message, `duplicate topic "memory"`)
+	assert.Contains(t, result.Issues[0].Message, "2 times")
+	assert.Contains(t, result.Issues[0].Message, "lines 1, 3")
+}
+
+func TestRunCheck_DuplicateTopicAcrossFilesAllowed(t *testing.T) {
+	dir := t.TempDir()
+	writeYAML(t, dir, "a.yml", "- topic: security\n  kind: mech\n")
+	writeYAML(t, dir, "b.yml", "- topic: security\n  kind: mech\n")
+	result, err := RunCheckWithOptions(dir, CheckOptions{})
+	require.NoError(t, err)
+	require.Empty(t, result.Issues)
+}
+
+func TestRunCheck_DuplicateTopicMultiDoc(t *testing.T) {
+	// Duplicates across YAML documents in the same file still count as one file.
+	dir := t.TempDir()
+	writeYAML(t, dir, "multi.yml", `- topic: memory
+  kind: mech
+---
+- topic: memory
+  kind: mech
+`)
+	issues := duplicateTopicIssues(dir, filepath.Join(dir, "multi.yml"))
+	require.Len(t, issues, 1)
+	assert.Contains(t, issues[0].Message, "lines 1, 4")
+}
+
 func TestRunCheck_RelIsRepoObject(t *testing.T) {
 	// rel lives on repo (not topic); each entry must be a full repo object, so a
 	// bare-string rel must be rejected.
