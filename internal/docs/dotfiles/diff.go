@@ -84,10 +84,10 @@ func DiffCategories(ghCats, dfCats []string) CatDiff {
 }
 
 // NewResult builds the check result from a category diff.
-func NewResult(cat CatDiff) *DiffResult {
+func NewResult(cat *CatDiff) *DiffResult {
 	return &DiffResult{
 		Issues:   cat.Issues,
-		Category: cat,
+		Category: *cat,
 		Summary: map[string]any{
 			"shared": len(cat.Shared),
 			"dfOnly": len(cat.DfOnly),

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/goccy/go-yaml/ast"
 	yamlparser "github.com/goccy/go-yaml/parser"
 	"github.com/xbpk3t/docs-alfred/internal/gh/model/gh"
 	"github.com/xbpk3t/docs-alfred/internal/gh/schema"
@@ -81,9 +82,33 @@ func duplicateTopicIssues(ghRoot, file string) []checkutil.Issue {
 		return nil
 	}
 
+	lines, order := collectTopicLines(parsed.Docs)
+	rel := ghRelativePath(ghRoot, file)
+
+	var issues []checkutil.Issue
+	for _, name := range order {
+		occurrences := lines[name]
+		if len(occurrences) < 2 {
+			continue
+		}
+		issues = append(issues, checkutil.Issue{
+			File:     rel,
+			Line:     occurrences[0],
+			Severity: checkutil.SeverityError,
+			Message: fmt.Sprintf("duplicate topic %q appears %d times in this file (lines %s)",
+				name, len(occurrences), joinInts(occurrences)),
+		})
+	}
+
+	return issues
+}
+
+// collectTopicLines maps each topic name to its source lines, keeping the
+// first-seen order so issue output is stable.
+func collectTopicLines(docs []*ast.DocumentNode) (map[string][]int, []string) {
 	lines := make(map[string][]int)
 	var order []string
-	for _, doc := range parsed.Docs {
+	for _, doc := range docs {
 		if doc == nil || doc.Body == nil {
 			continue
 		}
@@ -110,28 +135,14 @@ func duplicateTopicIssues(ghRoot, file string) []checkutil.Issue {
 			lines[name] = append(lines[name], yamlutil.NodeLine(item))
 		}
 	}
+	return lines, order
+}
 
-	rel := file
-	if r, err := filepath.Rel(ghRoot, file); err == nil {
-		rel = r
+func ghRelativePath(root, file string) string {
+	if rel, err := filepath.Rel(root, file); err == nil {
+		return rel
 	}
-
-	var issues []checkutil.Issue
-	for _, name := range order {
-		occurrences := lines[name]
-		if len(occurrences) < 2 {
-			continue
-		}
-		issues = append(issues, checkutil.Issue{
-			File:     rel,
-			Line:     occurrences[0],
-			Severity: checkutil.SeverityError,
-			Message: fmt.Sprintf("duplicate topic %q appears %d times in this file (lines %s)",
-				name, len(occurrences), joinInts(occurrences)),
-		})
-	}
-
-	return issues
+	return file
 }
 
 func joinInts(values []int) string {

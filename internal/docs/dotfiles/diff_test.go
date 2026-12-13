@@ -71,7 +71,7 @@ func TestDiffCategories_DuplicateInputDeduped(t *testing.T) {
 // --- NewResult ---
 
 func TestNewResult_Summary(t *testing.T) {
-	result := NewResult(CatDiff{
+	result := NewResult(&CatDiff{
 		Shared: []string{"a"},
 		DfOnly: []string{"b"},
 		GhOnly: []string{"c", "d"},
@@ -84,6 +84,6 @@ func TestNewResult_Summary(t *testing.T) {
 
 func TestNewResult_CarriesIssues(t *testing.T) {
 	issue := checkutil.Issue{Severity: checkutil.SeverityError, Message: "bad"}
-	result := NewResult(CatDiff{Issues: []checkutil.Issue{issue}})
+	result := NewResult(&CatDiff{Issues: []checkutil.Issue{issue}})
 	assert.Equal(t, []checkutil.Issue{issue}, result.Issues)
 }

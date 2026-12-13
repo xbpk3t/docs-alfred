@@ -178,7 +178,18 @@ func groupURLDuplicates(repos ghindex.Repos, targetDir string) *DuplicateReport 
 	}
 
 	byKey := lo.GroupBy(lo.Filter(repos, func(repo *ghindex.Repo, _ int) bool {
-		return repo != nil && repo.URL != ""
+		if repo == nil || repo.URL == "" {
+			return false
+		}
+		// 同一仓库产多个 nix 包（gotools/gopls、pinentry/pinentry-gnome3）时，
+		// 会在该仓库下挂一个 rel 子项、指向自己的 URL。这不是重复条目，
+		// 而是「一仓多包」的声明，所以不参与 URL 去重。
+		if repo.IsRelatedRepo && repo.MainRepo != "" &&
+			strings.EqualFold(repo.MainRepo, ghRepoURLKey(repo.URL)) {
+			return false
+		}
+
+		return true
 	}), func(repo *ghindex.Repo) string {
 		return ghRepoURLKey(repo.URL)
 	})

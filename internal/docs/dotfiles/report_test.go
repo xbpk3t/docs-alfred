@@ -10,14 +10,14 @@ import (
 // --- FormatText ---
 
 func TestFormatText_NoIssues(t *testing.T) {
-	r := NewResult(CatDiff{Shared: []string{"a"}})
+	r := NewResult(&CatDiff{Shared: []string{"a"}})
 	s := FormatText(r)
 	assert.Contains(t, s, "✅ dotfiles check passed")
 	assert.Contains(t, s, "categories shared=1")
 }
 
 func TestFormatText_WithErrors(t *testing.T) {
-	r := NewResult(CatDiff{
+	r := NewResult(&CatDiff{
 		DfOnly: []string{"devops"},
 		Issues: []checkutil.Issue{
 			{File: "category:devops", Severity: checkutil.SeverityError, Message: "dotfiles category \"devops\" has no matching data/gh tag"},
@@ -30,7 +30,7 @@ func TestFormatText_WithErrors(t *testing.T) {
 }
 
 func TestFormatText_WithWarnings(t *testing.T) {
-	r := NewResult(CatDiff{
+	r := NewResult(&CatDiff{
 		Issues: []checkutil.Issue{
 			{File: "category:a", Severity: checkutil.SeverityWarn, Message: "warning"},
 		},
@@ -42,7 +42,7 @@ func TestFormatText_WithWarnings(t *testing.T) {
 // --- FormatJSON ---
 
 func TestFormatJSON_OK(t *testing.T) {
-	r := NewResult(CatDiff{Shared: []string{"a"}})
+	r := NewResult(&CatDiff{Shared: []string{"a"}})
 	j := FormatJSON(r)
 	assert.Equal(t, "dotfiles check", j["name"])
 	assert.Equal(t, true, j["ok"])
@@ -51,7 +51,7 @@ func TestFormatJSON_OK(t *testing.T) {
 }
 
 func TestFormatJSON_HasErrors(t *testing.T) {
-	r := NewResult(CatDiff{
+	r := NewResult(&CatDiff{
 		Issues: []checkutil.Issue{
 			{Severity: checkutil.SeverityError, Message: "bad"},
 		},
@@ -63,6 +63,6 @@ func TestFormatJSON_HasErrors(t *testing.T) {
 // --- FormatCompact ---
 
 func TestFormatCompact_AllZero(t *testing.T) {
-	s := FormatCompact(NewResult(CatDiff{}))
+	s := FormatCompact(NewResult(&CatDiff{}))
 	assert.Contains(t, s, "categories shared=0 df-only=0 gh-only=0")
 }

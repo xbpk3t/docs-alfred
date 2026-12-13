@@ -79,7 +79,8 @@ func runDotfilesCheck(dotfilesPath, dataDir, format string) error {
 		return fmt.Errorf("no tag dirs under %s", dataDir)
 	}
 
-	result := df.NewResult(df.DiffCategories(ghCats, dfCats))
+	catDiff := df.DiffCategories(ghCats, dfCats)
+	result := df.NewResult(&catDiff)
 
 	if err := df.WriteOutput(format, result); err != nil {
 		return err
