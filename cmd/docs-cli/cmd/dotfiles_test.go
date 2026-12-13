@@ -9,6 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func mkdirs(t *testing.T, root string, rels ...string) {
+	t.Helper()
+	for _, rel := range rels {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, rel), 0o755))
+	}
+}
+
 // --- flag defaults ---
 
 func TestDotfilesCheckCommandDefaults(t *testing.T) {
@@ -22,61 +29,70 @@ func TestDotfilesCheckCommandDefaults(t *testing.T) {
 	assert.Equal(t, "data/gh", dataDir)
 }
 
-// --- runDotfilesCheck error propagation ---
+// --- runDotfilesCheck ---
 
-func TestRunDotfilesCheck_NonExistentDataDir(t *testing.T) {
-	err := runDotfilesCheck(t.TempDir(), "/tmp/nonexistent-"+t.Name(), "text")
-	require.Error(t, err)
+func TestRunDotfilesCheck_Passes(t *testing.T) {
+	dfPath := t.TempDir()
+	mkdirs(t, dfPath, "home/base/AI", "home/base/os", "home/core/mw")
+	ghPath := t.TempDir()
+	mkdirs(t, ghPath, "AI", "os", "mw", "algo")
+
+	require.NoError(t, runDotfilesCheck(dfPath, ghPath, "text"))
 }
 
 func TestRunDotfilesCheck_JSONFormat(t *testing.T) {
 	dfPath := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(dfPath, "home", "base"), 0755))
+	mkdirs(t, dfPath, "home/base/AI")
+	ghPath := t.TempDir()
+	mkdirs(t, ghPath, "AI")
 
-	err := runDotfilesCheck(dfPath, t.TempDir(), "json")
-	require.Error(t, err, "missing gh data is now fatal")
+	require.NoError(t, runDotfilesCheck(dfPath, ghPath, "json"))
 }
 
-func TestRunDotfilesCheck_InvalidFormat(t *testing.T) {
-	err := runDotfilesCheck(t.TempDir(), t.TempDir(), "yaml")
+func TestRunDotfilesCheck_DfOnlyFails(t *testing.T) {
+	dfPath := t.TempDir()
+	mkdirs(t, dfPath, "home/base/devops")
+	ghPath := t.TempDir()
+	mkdirs(t, ghPath, "works")
+
+	err := runDotfilesCheck(dfPath, ghPath, "text")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no gh data found")
+	assert.Contains(t, err.Error(), "dotfiles check failed")
 }
 
-func TestRunDotfilesCheck_PassedWithEmptyDirs(t *testing.T) {
+func TestRunDotfilesCheck_NonExistentDataDir(t *testing.T) {
 	dfPath := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(dfPath, "home", "base"), 0755))
-
-	err := runDotfilesCheck(dfPath, t.TempDir(), "text")
-	require.Error(t, err, "missing gh data is now fatal")
-}
-
-func TestRunDotfilesCheck_EmptyFormat(t *testing.T) {
-	dfPath := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(dfPath, "home", "base"), 0755))
-
-	err := runDotfilesCheck(dfPath, t.TempDir(), "")
-	require.Error(t, err, "missing gh data is now fatal")
-}
-
-func TestRunDotfilesCheck_NonExistentDotfilesPath(t *testing.T) {
-	err := runDotfilesCheck("/tmp/nonexistent-"+t.Name(), t.TempDir(), "text")
-	require.Error(t, err)
-}
-
-func TestRunDotfilesCheck_ValidPathInvalidDataDir(t *testing.T) {
-	dfPath := t.TempDir()
-	// Create a dotfiles category that won't exist in gh data — causes df-only error
-	require.NoError(t, os.MkdirAll(filepath.Join(dfPath, "home", "base", "myapp"), 0755))
+	mkdirs(t, dfPath, "home/base/AI")
 
 	err := runDotfilesCheck(dfPath, "/tmp/nonexistent-"+t.Name(), "text")
 	require.Error(t, err)
 }
 
-func TestRunDotfilesCheck_JSONWithIssues(t *testing.T) {
+func TestRunDotfilesCheck_EmptyDataDir(t *testing.T) {
 	dfPath := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(dfPath, "home", "base"), 0755))
+	mkdirs(t, dfPath, "home/base/AI")
 
-	err := runDotfilesCheck(dfPath, t.TempDir(), "json")
-	require.Error(t, err, "missing gh data is now fatal")
+	err := runDotfilesCheck(dfPath, t.TempDir(), "text")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no tag dirs")
+}
+
+func TestRunDotfilesCheck_NoCategoryDirs(t *testing.T) {
+	ghPath := t.TempDir()
+	mkdirs(t, ghPath, "AI")
+
+	err := runDotfilesCheck(t.TempDir(), ghPath, "text")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no category dirs")
+}
+
+func TestRunDotfilesCheck_InvalidFormat(t *testing.T) {
+	dfPath := t.TempDir()
+	mkdirs(t, dfPath, "home/base/AI")
+	ghPath := t.TempDir()
+	mkdirs(t, ghPath, "AI")
+
+	err := runDotfilesCheck(dfPath, ghPath, "yaml")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unsupported output format")
 }

@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"errors"
-	"path/filepath"
+	"fmt"
 
 	"github.com/spf13/cobra"
 	df "github.com/xbpk3t/docs-alfred/internal/docs/dotfiles"
@@ -24,13 +24,12 @@ func newDotfilesCmd() *cobra.Command {
 	}
 
 	cmd.AddCommand(newDotfilesCheckCmd())
-	cmd.AddCommand(newDotfilesDedupCmd())
 
 	return cmd
 }
 
 // ---------------------------------------
-// dotfiles check — category-level + nix-level diff
+// dotfiles check — category-directory alignment
 // ---------------------------------------
 
 func newDotfilesCheckCmd() *cobra.Command {
@@ -38,9 +37,18 @@ func newDotfilesCheckCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   cmdCheck,
-		Short: "Check dotfiles/data consistency (categories + nix packages)",
+		Short: "Check dots category directories against data/gh tags (directory names only)",
+		Long: `Check dots category directories against data/gh tags.
+
+Only the first-level directories under dots' home/base and home/core are
+compared with the tag directories under data/gh. Package names, nixpkgs
+attributes and installation facts are out of scope: the deployment axis and
+the knowledge axis do not share that granularity.
+
+Direction: data/gh is the knowledge superset. A dots category without a
+data/gh tag is an error; a data/gh tag without a dots category is normal.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDotfilesFullCheck(flags.path, flags.dataDir, output.GetFormat(cmd))
+			return runDotfilesCheck(flags.path, flags.dataDir, output.GetFormat(cmd))
 		},
 	}
 	cmd.Flags().StringVar(&flags.path, "path", cmdDotfiles, "dotfiles path")
@@ -49,46 +57,29 @@ func newDotfilesCheckCmd() *cobra.Command {
 	return cmd
 }
 
-// runDotfilesCheck is an alias used by tests.
-var runDotfilesCheck = runDotfilesFullCheck
+func runDotfilesCheck(dotfilesPath, dataDir, format string) error {
+	format, err := output.NormalizeFormat(format, output.FormatText, output.FormatText, output.FormatJSON)
+	if err != nil {
+		return err
+	}
 
-func runDotfilesFullCheck(dotfilesPath, dataDir, format string) error {
-	// Category-level diff
 	dfCats, err := df.LoadDotfilesCategories(dotfilesPath)
 	if err != nil {
 		return err
 	}
+	if len(dfCats) == 0 {
+		return fmt.Errorf("no category dirs under %s/home/{base,core}", dotfilesPath)
+	}
+
 	ghCats, err := df.LoadGHCategories(dataDir)
 	if err != nil {
 		return err
 	}
-	catDiff := df.DiffCategories(ghCats, dfCats)
-	catDiffPtr, err := df.FilterGhOnlyCategories(&catDiff, dataDir)
-	if err != nil {
-		return err
+	if len(ghCats) == 0 {
+		return fmt.Errorf("no tag dirs under %s", dataDir)
 	}
 
-	// Nix-level diff
-	dfNix, err := df.LoadDotfilesNixData(dotfilesPath, df.DefaultScope())
-	if err != nil {
-		return err
-	}
-	ghNix, err := df.LoadGHNixData(dataDir)
-	if err != nil {
-		return err
-	}
-	falsePkgs, err := df.LoadGHFalsePkgs(dataDir)
-	if err != nil {
-		return err
-	}
-	selfBuilt, err := df.LoadSelfBuiltPkgs(filepath.Join(dotfilesPath, "pkgs", "_sources", "generated.json"))
-	if err != nil {
-		return err
-	}
-	nixDiff := df.DiffNix(ghNix, dfNix, falsePkgs, selfBuilt)
-
-	// Merge and output
-	result := df.MergeResult(catDiffPtr, nixDiff)
+	result := df.NewResult(df.DiffCategories(ghCats, dfCats))
 
 	if err := df.WriteOutput(format, result); err != nil {
 		return err
@@ -99,32 +90,4 @@ func runDotfilesFullCheck(dotfilesPath, dataDir, format string) error {
 	}
 
 	return nil
-}
-
-// ---------------------------------------
-// dotfiles dedup — find duplicate nix refs by category
-// ---------------------------------------
-
-func newDotfilesDedupCmd() *cobra.Command {
-	var flags dotfilesFlags
-
-	cmd := &cobra.Command{
-		Use:   "dedup",
-		Short: "Find nix packages referenced in multiple dotfiles (potential duplicates)",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDotfilesDedup(flags.path, output.GetFormat(cmd))
-		},
-	}
-	cmd.Flags().StringVar(&flags.path, "path", cmdDotfiles, "dotfiles path")
-
-	return cmd
-}
-
-func runDotfilesDedup(dotfilesPath, format string) error {
-	dups, err := df.DedupRef(dotfilesPath, df.DefaultScope())
-	if err != nil {
-		return err
-	}
-
-	return df.WriteDedupOutput(format, dups)
 }

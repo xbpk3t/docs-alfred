@@ -10,34 +10,31 @@ import (
 // --- FormatText ---
 
 func TestFormatText_NoIssues(t *testing.T) {
-	r := &DiffResult{
-		Category: CatDiff{Shared: []string{"a"}},
-		Nix:      NixDiff{Shared: 1},
-	}
+	r := NewResult(CatDiff{Shared: []string{"a"}})
 	s := FormatText(r)
 	assert.Contains(t, s, "✅ dotfiles check passed")
 	assert.Contains(t, s, "categories shared=1")
 }
 
 func TestFormatText_WithErrors(t *testing.T) {
-	r := &DiffResult{
+	r := NewResult(CatDiff{
+		DfOnly: []string{"devops"},
 		Issues: []checkutil.Issue{
-			{File: "data/gh", Severity: checkutil.SeverityError, Message: "gh-only: curl"},
+			{File: "category:devops", Severity: checkutil.SeverityError, Message: "dotfiles category \"devops\" has no matching data/gh tag"},
 		},
-		Category: CatDiff{GhOnly: []string{"utils"}},
-		Nix:      NixDiff{GhOnly: map[string][]string{"curl": {"utils"}}},
-	}
+	})
 	s := FormatText(r)
 	assert.Contains(t, s, "❌ dotfiles check failed")
-	assert.Contains(t, s, "gh-only: curl")
+	assert.Contains(t, s, "no matching data/gh tag")
+	assert.Contains(t, s, "categories shared=0 df-only=1 gh-only=0")
 }
 
 func TestFormatText_WithWarnings(t *testing.T) {
-	r := &DiffResult{
+	r := NewResult(CatDiff{
 		Issues: []checkutil.Issue{
 			{File: "category:a", Severity: checkutil.SeverityWarn, Message: "warning"},
 		},
-	}
+	})
 	s := FormatText(r)
 	assert.Contains(t, s, "✅ dotfiles check passed (with warnings)")
 }
@@ -45,68 +42,27 @@ func TestFormatText_WithWarnings(t *testing.T) {
 // --- FormatJSON ---
 
 func TestFormatJSON_OK(t *testing.T) {
-	r := &DiffResult{
-		Summary: map[string]any{"shared": 1},
-	}
+	r := NewResult(CatDiff{Shared: []string{"a"}})
 	j := FormatJSON(r)
 	assert.Equal(t, "dotfiles check", j["name"])
 	assert.Equal(t, true, j["ok"])
 	assert.NotNil(t, j["summary"])
+	assert.NotNil(t, j["category"])
 }
 
 func TestFormatJSON_HasErrors(t *testing.T) {
-	r := &DiffResult{
+	r := NewResult(CatDiff{
 		Issues: []checkutil.Issue{
 			{Severity: checkutil.SeverityError, Message: "bad"},
 		},
-	}
+	})
 	j := FormatJSON(r)
 	assert.Equal(t, false, j["ok"])
-}
-
-// --- FormatDedupText ---
-
-func TestFormatDedupText_Empty(t *testing.T) {
-	s := FormatDedupText(nil)
-	assert.Equal(t, "no duplicates found\n", s)
-}
-
-func TestFormatDedupText_WithDups(t *testing.T) {
-	dups := map[string][]string{
-		"curl": {"cat1", "cat2"},
-	}
-	s := FormatDedupText(dups)
-	assert.Contains(t, s, "found 1 duplicate package references")
-	assert.Contains(t, s, "pkgs.curl referenced in multiple categories: cat1, cat2")
-}
-
-// --- FormatDedupJSON ---
-
-func TestFormatDedupJSON_Empty(t *testing.T) {
-	j := FormatDedupJSON(nil)
-	assert.Equal(t, "dotfiles dedup", j["name"])
-	assert.Equal(t, true, j["ok"])
-	assert.Equal(t, 0, j["total"])
-}
-
-func TestFormatDedupJSON_WithDups(t *testing.T) {
-	dups := map[string][]string{
-		"curl": {"cat1", "cat2"},
-	}
-	j := FormatDedupJSON(dups)
-	assert.Equal(t, "dotfiles dedup", j["name"])
-	assert.Equal(t, true, j["ok"])
-	assert.Equal(t, 1, j["total"])
-	results := j["results"].([]checkutil.Issue)
-	assert.Len(t, results, 1)
-	assert.Contains(t, results[0].Message, "pkgs.curl")
 }
 
 // --- FormatCompact ---
 
 func TestFormatCompact_AllZero(t *testing.T) {
-	r := &DiffResult{}
-	s := FormatCompact(r)
+	s := FormatCompact(NewResult(CatDiff{}))
 	assert.Contains(t, s, "categories shared=0 df-only=0 gh-only=0")
-	assert.Contains(t, s, "nix gh-only=0 df-only=0")
 }

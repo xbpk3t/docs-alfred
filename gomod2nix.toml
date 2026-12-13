@@ -305,10 +305,6 @@ schema = 3
     version = 'v3.52.0'
     hash = 'sha256-ycn1nnDKXR50478TVcy6DglnDFuL1WNl51c3giC1Y8c='
 
-  [mod.'github.com/orivej/go-nix']
-    version = 'v0.0.0-20180830055821-dae45d921a44'
-    hash = 'sha256-/jHgTydUN//LDyH9OOqHWUbE115BGsBKE3BoiL6uDp4='
-
   [mod.'github.com/philhofer/fwd']
     version = 'v1.2.0'
     hash = 'sha256-cGx2/0QQay46MYGZuamFmU0TzNaFyaO+J7Ddzlr/3dI='

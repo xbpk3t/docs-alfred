@@ -41,7 +41,6 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/mmcdole/gofeed v1.3.0
 	github.com/openai/openai-go/v3 v3.52.0
-	github.com/orivej/go-nix v0.0.0-20180830055821-dae45d921a44
 	github.com/resend/resend-go/v2 v2.27.0
 	github.com/samber/lo v1.52.0
 	github.com/samber/mo v1.17.0
