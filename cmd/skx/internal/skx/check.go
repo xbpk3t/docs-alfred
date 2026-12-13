@@ -50,7 +50,7 @@ var h2Order = []string{"task", "rules", "workflow", "output"}
 // h3Allowed is the fixed sub-key set per top-level section. Workflow phases
 // are free-form lowercase action names; verify is their optional last child.
 var h3Allowed = map[string][]string{
-	"task":   {"is", "is not", "input"},
+	"task":   {"what", "is", "is not", "input"},
 	"rules":  {"must", "must not"},
 	"output": {"template", "struct", "hint"},
 }

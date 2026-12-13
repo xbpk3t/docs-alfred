@@ -323,10 +323,16 @@ func TestCheckDirRulesMissingMust(t *testing.T) {
 }
 
 func TestCheckDirUnknownSubkey(t *testing.T) {
-	body := "## task\n\n### what\n\nx\n\n## output\n\n**交付：** x\n\n### template\n\nx\n"
+	body := "## task\n\n### why\n\nx\n\n## output\n\n**交付：** x\n\n### template\n\nx\n"
 	res := checkDir(t, map[string]string{"a.md": mdPrompt("atom", "x", nil, body)})
 	assert.True(t, res.HasErrors())
-	assert.True(t, hasMessage(res, `H3 "what" not allowed under "task"`))
+	assert.True(t, hasMessage(res, `H3 "why" not allowed under "task"`))
+}
+
+func TestCheckDirWhatSubkey(t *testing.T) {
+	body := "## task\n\n### what\n\nphilosophy\n\n### is\n\nx\n\n## output\n\n**交付：** x\n\n### template\n\nx\n"
+	res := checkDir(t, map[string]string{"a.md": mdPrompt("atom", "x", nil, body)})
+	assert.False(t, res.HasErrors())
 }
 
 func TestCheckDirTaskSubkeyOrder(t *testing.T) {
