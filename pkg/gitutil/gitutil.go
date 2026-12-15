@@ -20,12 +20,14 @@ func FindRepoRoot(path string) (string, error) {
 		return "", err
 	}
 
-	// Walk up from absPath to find a .git directory
+	// Walk up from absPath to find .git. It is a directory in a normal
+	// checkout and a plain file (gitdir pointer) in a linked worktree; both
+	// are repo roots. Treating only directories as roots made a worktree
+	// silently resolve to its main checkout, validating the wrong tree.
 	dir := absPath
 	for {
 		gitDir := filepath.Join(dir, ".git")
-		info, statErr := os.Stat(gitDir)
-		if statErr == nil && info.IsDir() {
+		if _, statErr := os.Stat(gitDir); statErr == nil {
 			return dir, nil
 		}
 

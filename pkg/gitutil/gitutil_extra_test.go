@@ -35,6 +35,25 @@ func TestFindRepoRootFromRoot(t *testing.T) {
 	assert.Equal(t, repoDir, root)
 }
 
+// A linked worktree has `.git` as a file, not a directory. Before this was
+// handled, a worktree resolved to its main checkout's parent and the caller
+// validated the wrong tree.
+func TestFindRepoRootLinkedWorktree(t *testing.T) {
+	mainRoot := t.TempDir()
+	_, err := git.PlainInit(mainRoot, false)
+	require.NoError(t, err)
+
+	worktree := filepath.Join(mainRoot, "wt")
+	require.NoError(t, os.MkdirAll(worktree, 0o755))
+	gitdirFile := filepath.Join(mainRoot, ".git", "worktrees", "wt")
+	require.NoError(t, os.MkdirAll(gitdirFile, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(worktree, ".git"), []byte("gitdir: "+gitdirFile+"\n"), 0o600))
+
+	root, err := FindRepoRoot(worktree)
+	require.NoError(t, err)
+	assert.Equal(t, worktree, root)
+}
+
 func TestFindRepoRootNotFound(t *testing.T) {
 	dir := t.TempDir()
 	_, err := FindRepoRoot(dir)
