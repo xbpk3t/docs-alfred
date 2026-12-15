@@ -282,16 +282,6 @@ func TestWriteWikiAuditResultFailed(t *testing.T) {
 	assert.Contains(t, err.Error(), "wiki audit failed")
 }
 
-func TestDotfilesCheckCommandFlags(t *testing.T) {
-	dotfilesCmd, _, err := newRootCmd().Find([]string{"dotfiles", "check"})
-	require.NoError(t, err)
-
-	f := dotfilesCmd.Flags()
-	require.NotNil(t, f.Lookup("path"))
-	require.NotNil(t, f.Lookup("data-dir"))
-	require.NotNil(t, dotfilesCmd.InheritedFlags().Lookup("format"))
-}
-
 func TestImagesCheckCommandFlags(t *testing.T) {
 	imagesCmd, _, err := newRootCmd().Find([]string{"images", "check"})
 	require.NoError(t, err)

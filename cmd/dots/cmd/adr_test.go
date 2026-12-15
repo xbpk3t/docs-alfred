@@ -15,13 +15,12 @@ func TestRootHasAdrAndFormat(t *testing.T) {
 	require.NotNil(t, adrCmd.Flags().Lookup("from-path"))
 	require.NotNil(t, adrCmd.Flags().Lookup("pkg"))
 	require.NotNil(t, adrCmd.Flags().Lookup("list"))
-	require.NotNil(t, adrCmd.Flags().Lookup("check"))
 	require.NotNil(t, root.PersistentFlags().Lookup("format"))
 }
 
 func TestAdrModesAreExclusive(t *testing.T) {
 	root := newRootCmd()
-	root.SetArgs([]string{"adr", "--list", "--check"})
+	root.SetArgs([]string{"adr", "--list", "--pkg", "x"})
 	err := root.Execute()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exactly one")

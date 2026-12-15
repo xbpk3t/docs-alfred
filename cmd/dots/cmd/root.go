@@ -24,6 +24,7 @@ func newRootCmd() *cobra.Command {
 	output.FormatFlag(rootCmd, &format, output.FormatText, []string{output.FormatText, output.FormatJSON}, "Output format: text or json")
 
 	rootCmd.AddCommand(newAdrCmd())
+	rootCmd.AddCommand(newCheckCmd())
 	rootCmd.SetHelpCommand(&cobra.Command{Hidden: true})
 
 	return rootCmd

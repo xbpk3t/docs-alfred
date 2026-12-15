@@ -11,8 +11,6 @@ go install github.com/xbpk3t/docs-alfred/cmd/docs-cli@main
 ```shell
 docs-cli images check
 docs-cli images fix
-docs-cli dotfiles check
-docs-cli dotfiles sync-record
 # Classify and summarize explicit URLs into wiki
 docs-cli wiki add <url> [url...]
 # Process wiki/inbox.md and flush handled lines
@@ -31,7 +29,7 @@ dots adr --list                      # list the L1 adr-map topics
 dots adr --from-path <path|dir>      # resolve L1 paths via the dots adr map
 dots adr <topic>                     # explicit topic (bare names default to infra/nixos)
 dots adr --pkg <nixpkgs name>        # reverse-lookup a package/option to its topic
-dots adr --check                     # validate the map and L1 coverage
+dots check                           # validate adr map + home categories vs gh.yml
 ```
 
 `dots adr` reads topic-level records from the published `gh.yml` catalog

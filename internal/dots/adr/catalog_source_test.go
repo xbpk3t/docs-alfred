@@ -147,3 +147,17 @@ func TestLoadRemoteCatalogFallsBackToStaleCache(t *testing.T) {
 	require.True(t, ok, "a failed refresh must keep serving the stale cache")
 	assert.Len(t, topic.Records, 1)
 }
+
+func TestCatalogTagsDedupesAndSorts(t *testing.T) {
+	repos := ghindex.ConfigRepos{
+		{Tag: "os", Type: "nixos", Topics: ghindex.Topics{{Topic: "nix-fwk", Kind: "type"}}},
+		{Tag: "os", Type: "shell", Topics: ghindex.Topics{{Topic: "zsh", Kind: "type"}}},
+		{Tag: "infra", Type: "k8s", Topics: ghindex.Topics{{Topic: "k8s", Kind: "type"}}},
+	}
+
+	assert.Equal(t, []string{"infra", "os"}, LoadCatalogFromRepos(repos).Tags())
+}
+
+func TestCatalogTagsEmpty(t *testing.T) {
+	assert.Empty(t, LoadCatalogFromRepos(nil).Tags())
+}

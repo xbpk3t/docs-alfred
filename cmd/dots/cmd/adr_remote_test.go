@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,6 +48,8 @@ func newDotsFixture(t *testing.T) string {
 	for _, rel := range []string{"flake.nix", "topology.nix", "lib/a.nix", "lib/mihomo/client-config.nix"} {
 		writeTestFile(t, root, rel, "x")
 	}
+	// `dots check` also validates home/{base,core} category dirs against gh.yml tags.
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "home/base/infra"), 0o755))
 	writeTestFile(t, root, ".github/workspace/adr-map.yml", `
 version: 1
 defaults: {tag: infra, type: nixos}
@@ -116,9 +117,9 @@ func TestAdrCheckUsesRemoteCatalog(t *testing.T) {
 	serveCatalog(t, testGHYAML)
 	dotsRoot := newDotsFixture(t)
 
-	out, err := executeAdr(t, "adr", "--check", "--dots-root", dotsRoot)
+	out, err := executeAdr(t, "check", "--dots-root", dotsRoot)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(out, "OK:"), out)
+	assert.Contains(t, out, "OK:")
 }
 
 func TestAdrCheckReportsMissingRemoteTopic(t *testing.T) {
@@ -135,7 +136,7 @@ rules:
     topics: [deploy]
 `)
 
-	out, err := executeAdr(t, "adr", "--check", "--dots-root", dotsRoot)
+	out, err := executeAdr(t, "check", "--dots-root", dotsRoot)
 	require.Error(t, err)
 	assert.Contains(t, out, "not found in gh.yml")
 }

@@ -12,7 +12,7 @@ func TestRootCommandOwnsWorkspaceResources(t *testing.T) {
 	root := newRootCmd()
 
 	require.Equal(t, "docs-cli", root.Name())
-	requireCommandNames(t, root.Commands(), []string{"blog", "dotfiles", "images", "schema", wikiCommandName})
+	requireCommandNames(t, root.Commands(), []string{"blog", "images", "schema", wikiCommandName})
 	requireNoCommand(t, root, cmdCheck)
 	requireNoCommand(t, root, "sync-record")
 	requireNoCommand(t, root, "alfred")
@@ -25,13 +25,6 @@ func TestImagesCommandOwnsImageActions(t *testing.T) {
 	require.NoError(t, err)
 
 	requireCommandNames(t, imagesCmd.Commands(), []string{cmdCheck})
-}
-
-func TestDotfilesCommandOwnsDotfilesActions(t *testing.T) {
-	dotfilesCmd, _, err := newRootCmd().Find([]string{"dotfiles"})
-	require.NoError(t, err)
-
-	requireCommandNames(t, dotfilesCmd.Commands(), []string{cmdCheck})
 }
 
 func TestWikiCommandOwnsWikiActions(t *testing.T) {

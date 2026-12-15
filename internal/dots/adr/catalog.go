@@ -254,6 +254,24 @@ func NixShort(nixURL string) string {
 	return strings.ToLower(strings.TrimSpace(s))
 }
 
+// Tags returns the distinct tag names present in the catalog, sorted.
+// A tag exists in gh.yml only if at least one of its topics has content, so
+// this is the knowledge-side superset that dots category dirs are checked
+// against.
+func (c *Catalog) Tags() []string {
+	seen := make(map[string]bool, len(c.Topics))
+	for k := range c.Topics {
+		seen[k.Tag] = true
+	}
+	out := make([]string, 0, len(seen))
+	for tag := range seen {
+		out = append(out, tag)
+	}
+	sort.Strings(out)
+
+	return out
+}
+
 // SortedTopics returns the catalog's topics sorted by key.
 func (c *Catalog) SortedTopics() []*Topic {
 	out := make([]*Topic, 0, len(c.Topics))

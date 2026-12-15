@@ -12,7 +12,7 @@ import (
 func TestFormatText_NoIssues(t *testing.T) {
 	r := NewResult(&CatDiff{Shared: []string{"a"}})
 	s := FormatText(r)
-	assert.Contains(t, s, "✅ dotfiles check passed")
+	assert.Contains(t, s, "✅ categories passed")
 	assert.Contains(t, s, "categories shared=1")
 }
 
@@ -24,7 +24,7 @@ func TestFormatText_WithErrors(t *testing.T) {
 		},
 	})
 	s := FormatText(r)
-	assert.Contains(t, s, "❌ dotfiles check failed")
+	assert.Contains(t, s, "❌ categories failed")
 	assert.Contains(t, s, "no matching data/gh tag")
 	assert.Contains(t, s, "categories shared=0 df-only=1 gh-only=0")
 }
@@ -36,7 +36,7 @@ func TestFormatText_WithWarnings(t *testing.T) {
 		},
 	})
 	s := FormatText(r)
-	assert.Contains(t, s, "✅ dotfiles check passed (with warnings)")
+	assert.Contains(t, s, "✅ categories passed (with warnings)")
 }
 
 // --- FormatJSON ---
@@ -44,7 +44,7 @@ func TestFormatText_WithWarnings(t *testing.T) {
 func TestFormatJSON_OK(t *testing.T) {
 	r := NewResult(&CatDiff{Shared: []string{"a"}})
 	j := FormatJSON(r)
-	assert.Equal(t, "dotfiles check", j["name"])
+	assert.Equal(t, ReportName, j["name"])
 	assert.Equal(t, true, j["ok"])
 	assert.NotNil(t, j["summary"])
 	assert.NotNil(t, j["category"])
