@@ -294,7 +294,6 @@ func TestImagesCheckCommandFlags(t *testing.T) {
 	require.NotNil(t, imagesCmd.InheritedFlags().Lookup("format"))
 }
 
-
 func TestWikiCheckCommandFlags(t *testing.T) {
 	wikiCmd, _, err := newRootCmd().Find([]string{"wiki", "check"})
 	require.NoError(t, err)
