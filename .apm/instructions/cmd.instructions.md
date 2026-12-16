@@ -36,16 +36,6 @@ applyTo: "cmd/**"
 - RSS 解析使用 `internal/rss/feed`（gofeed），不手写 parser。
 - 单个 feed 失败要进入 failure report，不静默丢失。
 
-## linear2nl
-
-子命令：`morning`、`evening`、`export`。
-
-- 默认会调用 Linear/AI 并发送邮件；agent 必须使用 `--dry-run` 或 mock。
-- 不新增会修改 Linear issue/state/comment 的行为，除非任务明确要求。
-- 保持 CST/UTC+8 报告语义；不改成本机隐式时区。
-- prompt 在 `cmd/linear2nl/internal/prompts/*.txt`，修改时保持输出结构兼容。
-- AI 调用失败应降级或返回带上下文错误，不导致空邮件静默发送。
-
 ## ccx
 
 子命令：`session`（含 `export`）。

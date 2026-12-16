@@ -7,7 +7,7 @@ applyTo: "**"
 
 ## 项目结构
 
-- `cmd/`：CLI 入口（docs-cli、data-cli、dots、rss2nl、linear2nl、ccx、gh-alfred、xzb、pwgen）。只做 Cobra wiring、flag 解析、用户输出、exit code。CLI 级编排放 `cmd/<name>/internal/`。
+- `cmd/`：CLI 入口（docs-cli、data-cli、dots、rss2nl、ccx、gh-alfred、xzb、pwgen）。只做 Cobra wiring、flag 解析、用户输出、exit code。CLI 级编排放 `cmd/<name>/internal/`。
 - `internal/`：按领域分组的共享包（gh、docs、dots、rss、linear、data）。领域能力放这里。
 - `pkg/`：跨 CLI 复用的基础能力，不依赖领域概念。
 - 新文件优先放进现有领域目录，不为单个函数新建抽象包。

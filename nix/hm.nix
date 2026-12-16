@@ -11,7 +11,6 @@ let
     "docs-cli"
     "dots"
     "gh-alfred"
-    "linear2nl"
     "pwgen"
     "rss2nl"
     "skx"

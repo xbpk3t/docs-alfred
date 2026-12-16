@@ -16,7 +16,6 @@ buildGoApplication {
     "cmd/docs-cli"
     "cmd/dots"
     "cmd/gh-alfred"
-    "cmd/linear2nl"
     "cmd/pwgen"
     "cmd/rss2nl"
     "cmd/skx"

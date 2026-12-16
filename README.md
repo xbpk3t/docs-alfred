@@ -61,24 +61,6 @@ go install github.com/xbpk3t/docs-alfred/cmd/rss2nl@main
 ```
 
 
-## linear2nl
-
-
-```shell
-
-go install github.com/xbpk3t/docs-alfred/cmd/linear2nl@main
-
-```
-
----
-
-```shell
-linear2nl export --days 2 --format md
-mv linear2nl_*.md /tmp/
-```
-
-
-
 ## Others
 
 ### gh-alfred

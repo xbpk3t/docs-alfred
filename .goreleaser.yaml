@@ -43,16 +43,6 @@ builds:
       - amd64
       - arm64
 
-  - id: linear2nl
-    main: ./cmd/linear2nl
-    binary: linear2nl
-    goos:
-      - darwin
-      - linux
-    goarch:
-      - amd64
-      - arm64
-
   - id: pwgen
     main: ./cmd/pwgen
     binary: pwgen
