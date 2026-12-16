@@ -318,7 +318,11 @@ func (p *XiaoyuzhouProvider) apiGetTranscriptURL(ctx context.Context, eid, media
 }
 
 func (p *XiaoyuzhouProvider) fetchTranscriptBody(ctx context.Context, url string) ([]byte, error) {
+	if err := httputil.ValidateFetchURL(url); err != nil {
+		return nil, fmt.Errorf("refuse transcript URL: %w", err)
+	}
 	return httputil.GetBytes(ctx, url, httputil.RequestOptions{
+		RejectPrivateIP: true,
 		Headers: map[string]string{
 			"User-Agent": xiaoyuzhouUserAgent,
 			"Accept":     "*/*",

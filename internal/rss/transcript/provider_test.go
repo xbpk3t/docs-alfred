@@ -178,3 +178,16 @@ func TestXiaoyuzhouProviderValidateCredentialsNoFile(t *testing.T) {
 	err := p.ValidateCredentials(context.Background())
 	require.Error(t, err)
 }
+
+func TestRssTranscriptProviderRejectsPrivateURL(t *testing.T) {
+	p := NewRssTranscriptProvider()
+	ep := &EpisodeRef{
+		Title: "Episode",
+		TranscriptLinks: []TranscriptLink{
+			{URL: "http://127.0.0.1:1/transcript.txt", Type: "text/plain"},
+		},
+	}
+	_, err := p.Fetch(context.Background(), ep)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refuse fetch")
+}

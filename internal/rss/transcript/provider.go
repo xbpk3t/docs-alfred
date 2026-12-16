@@ -97,7 +97,7 @@ func (p *RssTranscriptProvider) Fetch(ctx context.Context, ep *EpisodeRef) (*Tra
 		return nil, errors.New("no suitable transcript link found")
 	}
 
-	data, err := httputil.GetBytes(ctx, best.URL, httputil.RequestOptions{})
+	data, err := httputil.GetBytes(ctx, best.URL, httputil.RequestOptions{RejectPrivateIP: true})
 	if err != nil {
 		return nil, fmt.Errorf("fetch transcript URL: %w", err)
 	}
@@ -173,12 +173,23 @@ func (p *DescriptionLinkProvider) Fetch(ctx context.Context, ep *EpisodeRef) (*T
 		return nil, errors.New("description/content has no transcript link")
 	}
 
-	data, err := httputil.GetBytes(ctx, links[0], httputil.RequestOptions{})
+	var candidate string
+	for _, link := range links {
+		if err := httputil.ValidateFetchURL(link); err == nil {
+			candidate = link
+			break
+		}
+	}
+	if candidate == "" {
+		return nil, errors.New("description/content has no safe transcript URL")
+	}
+
+	data, err := httputil.GetBytes(ctx, candidate, httputil.RequestOptions{RejectPrivateIP: true})
 	if err != nil {
 		return nil, fmt.Errorf("fetch description link: %w", err)
 	}
 
-	contentType := detectTranscriptContentType(links[0], "", data)
+	contentType := detectTranscriptContentType(candidate, "", data)
 	normalized := normalizeTranscriptContent(string(data), contentType)
 
 	return &TranscriptResult{

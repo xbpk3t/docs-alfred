@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/xbpk3t/docs-alfred/pkg/httputil"
 	"github.com/xbpk3t/docs-alfred/pkg/urlutil"
 )
 
@@ -125,12 +126,15 @@ func finalizeCandidate(c *Candidate, known map[string]string) {
 }
 
 func validFeedURL(raw string) bool {
+	if httputil.ValidateFetchURL(raw) != nil {
+		return false
+	}
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return false
 	}
 
-	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Host != "localhost"
+	return u.Host != "localhost"
 }
 
 // inferMedium applies a cheap, deterministic medium label so media feeds

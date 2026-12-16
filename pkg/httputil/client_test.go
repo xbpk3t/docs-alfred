@@ -174,3 +174,27 @@ func TestGetBytes_WithTimeout(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "data", string(body))
 }
+
+func TestValidateFetchURL(t *testing.T) {
+	valid := []string{
+		"https://example.com/transcript.txt",
+		"http://example.com:8080/path",
+	}
+	invalid := []string{
+		"",
+		"file:///etc/passwd",
+		"https://user:pass@example.com/",
+		"https://example.com/\nINJECTED=1",
+		"//example.com/path",
+		"http://127.0.0.1/transcript",
+		"http://[::1]/transcript",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://localhost/transcript",
+	}
+	for _, raw := range valid {
+		assert.NoError(t, ValidateFetchURL(raw), raw)
+	}
+	for _, raw := range invalid {
+		assert.Error(t, ValidateFetchURL(raw), raw)
+	}
+}

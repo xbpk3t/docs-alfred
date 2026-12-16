@@ -5,7 +5,10 @@ package httputil
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/go-resty/resty/v2"
@@ -25,13 +28,41 @@ const DefaultMaxDelay = 30 * time.Second
 
 // RequestOptions configures helper HTTP requests.
 type RequestOptions struct {
-	Headers    map[string]string
-	Timeout    time.Duration
-	MaxRetries int
+	Headers         map[string]string
+	Timeout         time.Duration
+	MaxRetries      int
+	RejectPrivateIP bool
 }
 
-// NewRestyClient creates a resty client with retry and backoff configured.
-func NewRestyClient(timeout time.Duration, maxRetries int) *resty.Client {
+// ValidateFetchURL rejects URL shapes that must never be fetched from untrusted input.
+func ValidateFetchURL(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return fmt.Errorf("invalid URL: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("unsupported scheme %q", u.Scheme)
+	}
+	if u.User != nil {
+		return fmt.Errorf("URL must not contain userinfo")
+	}
+	if u.Host == "" {
+		return fmt.Errorf("URL has no host")
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || net.ParseIP(host) != nil {
+		return fmt.Errorf("URL host %q is not allowed", host)
+	}
+	for _, r := range raw {
+		if (r < 0x20 || r == 0x7f) && r != '\t' {
+			return fmt.Errorf("URL contains control character U+%04X", r)
+		}
+	}
+	return nil
+}
+
+// NewRestyClientWithOptions creates a resty client with optional URL-shape rejection on redirects.
+func NewRestyClientWithOptions(timeout time.Duration, maxRetries int, rejectPrivate bool) *resty.Client {
 	if timeout <= 0 {
 		timeout = DefaultClientTimeout
 	}
@@ -39,7 +70,7 @@ func NewRestyClient(timeout time.Duration, maxRetries int) *resty.Client {
 		maxRetries = DefaultMaxRetries
 	}
 
-	return resty.New().
+	client := resty.New().
 		SetTimeout(timeout).
 		SetRetryCount(maxRetries).
 		SetRetryWaitTime(DefaultBaseDelay).
@@ -51,11 +82,33 @@ func NewRestyClient(timeout time.Duration, maxRetries int) *resty.Client {
 			// Retry on 5xx
 			return r.StatusCode() >= 500
 		})
+	if rejectPrivate {
+		client.SetRedirectPolicy(func(req *http.Request, via []*http.Request) error {
+			if err := ValidateFetchURL(req.URL.String()); err != nil {
+				return err
+			}
+			if len(via) >= 10 {
+				return fmt.Errorf("stopped after 10 redirects")
+			}
+			return nil
+		})
+	}
+	return client
+}
+
+// NewRestyClient creates a resty client with retry and backoff configured.
+func NewRestyClient(timeout time.Duration, maxRetries int) *resty.Client {
+	return NewRestyClientWithOptions(timeout, maxRetries, false)
 }
 
 // GetBytes performs an HTTP GET and returns response bytes.
 func GetBytes(ctx context.Context, url string, opts RequestOptions) ([]byte, error) {
-	rc := NewRestyClient(opts.Timeout, opts.MaxRetries)
+	if opts.RejectPrivateIP {
+		if err := ValidateFetchURL(url); err != nil {
+			return nil, fmt.Errorf("refuse fetch %s: %w", url, err)
+		}
+	}
+	rc := NewRestyClientWithOptions(opts.Timeout, opts.MaxRetries, opts.RejectPrivateIP)
 	req := rc.R().SetContext(ctx)
 	for k, v := range opts.Headers {
 		req.SetHeader(k, v)
