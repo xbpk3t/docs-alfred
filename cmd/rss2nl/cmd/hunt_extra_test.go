@@ -702,3 +702,20 @@ func TestNewHuntUploaderLitterboxWithoutR2(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "fallback", uploader.Name())
 }
+
+func TestSafeWorkflowOutputURL(t *testing.T) {
+	valid, err := safeWorkflowOutputURL("https://example.com/report.html")
+	require.NoError(t, err)
+	require.Equal(t, "https://example.com/report.html", valid)
+
+	for _, raw := range []string{
+		"https://example.com/ok\nINJECTED=1",
+		"https://example.com/ok\rINJECTED=1",
+		"file:///etc/passwd",
+		"https://user:pass@example.com/",
+		"",
+	} {
+		_, err := safeWorkflowOutputURL(raw)
+		require.Error(t, err, raw)
+	}
+}

@@ -51,6 +51,9 @@ func (z *ZeroX0) Upload(ctx context.Context, filename, content string) (*Result,
 	if url == "" {
 		return nil, errors.New("empty response from 0x0.st")
 	}
+	if strings.ContainsAny(url, "\r\n") {
+		return nil, errors.New("0x0.st returned a URL with line breaks")
+	}
 
 	return &Result{URL: url, Driver: driverZerox0}, nil
 }

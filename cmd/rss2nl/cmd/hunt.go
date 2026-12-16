@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -355,6 +357,23 @@ func newHuntUploader(hc *huntRunConfig) (litter.Uploader, error) {
 	return litter.NewFromConfig(hc.publish.Drivers, hc.publish.Expiration, r2cfg)
 }
 
+// safeWorkflowOutputURL validates a URL before it is written as a GitHub Actions
+// environment variable. A newline in the value would create additional variables.
+func safeWorkflowOutputURL(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" || strings.ContainsAny(value, "\r\n") {
+		return "", errors.New("URL contains line breaks")
+	}
+	u, err := url.Parse(value)
+	if err != nil {
+		return "", fmt.Errorf("parse URL: %w", err)
+	}
+	if (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+		return "", errors.New("URL must be an absolute http(s) URL without userinfo")
+	}
+	return value, nil
+}
+
 func publishHuntReport(hc *huntRunConfig, reportHTML string) {
 	if !hc.publish.Enabled || hc.report.Stats.AcceptedCandidates <= 0 {
 		return
@@ -387,9 +406,15 @@ func publishHuntReport(hc *huntRunConfig, reportHTML string) {
 	slog.Info("Hunt report published", "driver", result.Driver, "url", result.URL)
 
 	// Write directly to $GITHUB_ENV so the workflow doesn't need bash parsing.
+	safeURL, err := safeWorkflowOutputURL(result.URL)
+	if err != nil {
+		slog.Warn("Refusing unsafe hunt report URL for GITHUB_ENV", "error", err)
+		return
+	}
+
 	if ghEnv := os.Getenv("GITHUB_ENV"); ghEnv != "" {
 		count := hc.report.Stats.AcceptedCandidates
-		entry := fmt.Sprintf("SOURCE_DISCOVERY_URL=%s\nSOURCE_DISCOVERY_COUNT=%d\n", result.URL, count)
+		entry := fmt.Sprintf("SOURCE_DISCOVERY_URL=%s\nSOURCE_DISCOVERY_COUNT=%d\n", safeURL, count)
 		if f, ferr := os.OpenFile(ghEnv, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600); ferr == nil { //nolint:gosec // GITHUB_ENV is set by Actions runner
 			fmt.Fprint(f, entry) //nolint:errcheck
 			_ = f.Close()

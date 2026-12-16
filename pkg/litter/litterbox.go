@@ -68,6 +68,9 @@ func (l *Litterbox) Upload(ctx context.Context, filename, content string) (*Resu
 	if url == "" {
 		return nil, errors.New("empty response from litterbox")
 	}
+	if strings.ContainsAny(url, "\r\n") {
+		return nil, errors.New("litterbox returned a URL with line breaks")
+	}
 
 	return &Result{URL: url, Driver: driverLitterbox, Expiration: l.Expiration}, nil
 }
