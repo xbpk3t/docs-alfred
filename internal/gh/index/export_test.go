@@ -203,3 +203,44 @@ func TestWriteConfigYAMLFromDir_InvalidOutputPath(t *testing.T) {
 	_, err := WriteConfigYAMLFromDir(src, filepath.Join(blocker, "gh.yml"))
 	require.Error(t, err)
 }
+
+func TestValidateConfigYAMLRejectsNonHTTPRepoURLFields(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		field string
+	}{
+		{name: "nix file scheme", field: "file:///tmp/nix"},
+		{name: "doc javascript", field: "javascript:alert(1)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := []byte(`- type: tool
+  topics:
+    - topic: acme
+      repo:
+        - url: https://github.com/acme/tool
+          nix: ` + tc.field + `
+          doc: ` + tc.field + `
+`)
+			err := ValidateConfigYAML(data)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "invalid repo")
+		})
+	}
+}
+
+func TestValidateConfigYAMLRejectsNonHTTPRelURL(t *testing.T) {
+	data := []byte(`- type: tool
+  topics:
+    - topic: acme
+      repo:
+        - url: https://github.com/acme/tool
+          rel:
+            - url: https://github.com/acme/ok
+              rel:
+                - url: file:///etc/passwd
+                  nix: github:acme/main#main
+`)
+	err := ValidateConfigYAML(data)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid repo url")
+}

@@ -10,6 +10,7 @@ import (
 	"github.com/xbpk3t/docs-alfred/internal/gh/model/gh"
 	"github.com/xbpk3t/docs-alfred/pkg/fileutil"
 	"github.com/xbpk3t/docs-alfred/pkg/parser"
+	"github.com/xbpk3t/docs-alfred/pkg/urlutil"
 )
 
 // LoadConfigReposFromDir renders split data/gh YAML files into remote Alfred records.
@@ -109,6 +110,59 @@ func WriteConfigYAMLFromDir(src, out string) (int, error) {
 	return len(configRepos.ToRepos()), nil
 }
 
+// validateConfigReposURLs enforces the URL patterns declared by gh.schema.json at
+// runtime load time. Without this, remote values such as "nix: file://..." can
+// reach Alfred modifier arguments even though authoring-time schema checks pass.
+func validateConfigReposURLs(repos ConfigRepos) error {
+	for _, cfg := range repos {
+		if cfg == nil {
+			continue
+		}
+		for i := range cfg.Topics {
+			for j := range cfg.Topics[i].Repo {
+				if err := validateRepoURLs(&cfg.Topics[i].Repo[j]); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func validateRepoURLs(repo *gh.Repo) error {
+	if repo == nil {
+		return nil
+	}
+	for _, field := range []struct {
+		name  string
+		value string
+	}{
+		{name: "url", value: repo.URL},
+		{name: "doc", value: deref(repo.Doc)},
+		{name: "nix", value: deref(repo.Nix)},
+	} {
+		if field.value == "" {
+			continue
+		}
+		if err := urlutil.ValidateFetchURL(field.value); err != nil {
+			return fmt.Errorf("invalid repo %s %q: %w", field.name, field.value, err)
+		}
+	}
+	for i := range repo.Rel {
+		if err := validateRepoURLs(&repo.Rel[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
 // ValidateConfigYAML verifies that bytes are parseable and useful as an Alfred index.
 func ValidateConfigYAML(data []byte) error {
 	var configRepos ConfigRepos
@@ -120,6 +174,9 @@ func ValidateConfigYAML(data []byte) error {
 	}
 	if len(configRepos.ToRepos()) == 0 {
 		return errors.New("gh.yml has no valid source repositories")
+	}
+	if err := validateConfigReposURLs(configRepos); err != nil {
+		return err
 	}
 
 	return nil
