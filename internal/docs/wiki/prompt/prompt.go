@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"strings"
 	"text/template"
 )
 
@@ -21,7 +22,7 @@ func Render(name string, data any) (string, error) {
 	}
 	patterns := []string{"prompts/" + name}
 	for _, entry := range shared {
-		if !entry.IsDir() {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".txt") {
 			patterns = append(patterns, "prompts/_shared/"+entry.Name())
 		}
 	}

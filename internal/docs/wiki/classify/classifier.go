@@ -925,8 +925,8 @@ type promptData struct {
 	Content       string
 	TopicPath     string
 	WikiType      string
-	// PromptMode selects the shared output-schema variant: "quick" for the
-	// nix-about adopt-or-skip verdict, "" for the standard deep summary.
+	// PromptMode selects the shared output-schema variant: "quick-repo" for
+	// the nix-about adopt-or-skip verdict, "" for the standard deep summary.
 	// A single field keeps the JSON contract in one shared template.
 	PromptMode string
 }

@@ -97,6 +97,16 @@ func TestSelectUnitFallbacks(t *testing.T) {
 	assert.Equal(t, "classify-json.txt", Select("https://example.com/post", types.UnitType("unknown")))
 }
 
+func TestSelectDetailModeFromRouteTable(t *testing.T) {
+	nix := SelectDetail("https://github.com/nix-community/nix-about", types.UnitArticle)
+	assert.Equal(t, "nix-repo.txt", nix.File)
+	assert.Equal(t, "quick-repo", nix.Mode)
+
+	fallback := SelectDetail("https://example.com/post", types.UnitArticle)
+	assert.Equal(t, "classify-json.txt", fallback.File)
+	assert.Empty(t, fallback.Mode, "fallback routes must use the standard schema")
+}
+
 func TestEveryRouteTemplateExists(t *testing.T) {
 	names := make(map[string]bool)
 	for _, r := range routes {
@@ -122,14 +132,14 @@ func TestEveryRouteTemplateExists(t *testing.T) {
 		Content:       "body",
 	}
 
-	// A misspelled {{template "name" .}} is silently dropped by text/template,
-	// so a render check alone would let a prompt lose its output schema. Assert
-	// that every composed section actually appears in the rendered output.
+	// Render already fails on an undefined {{template}} reference. These
+	// markers additionally guard against a shared {{define}} body being
+	// emptied or rewritten without changing the reference.
 	requiredMarkers := map[string][]string{
-		"classify-json.txt":  {"## Output Schema", "## 类型约束", "候选 topic path"},
-		"qna-summary.txt":    {"## Output Schema", "## 类型约束", "候选 topic path"},
-		"answer-summary.txt": {"## Output Schema", "## 类型约束", "候选 topic path"},
-		"nix-repo.txt":       {"## Output Schema", "## 类型约束", "候选 topic path"},
+		"classify-json.txt":  {"## Output Schema", "## 类型约束", "候选 topic path", "- **输出语言**"},
+		"qna-summary.txt":    {"## Output Schema", "## 类型约束", "候选 topic path", "- **输出语言**"},
+		"answer-summary.txt": {"## Output Schema", "## 类型约束", "候选 topic path", "- **输出语言**"},
+		"nix-repo.txt":       {"## Output Schema", "## 类型约束", "候选 topic path", "- **输出语言**"},
 	}
 
 	for name := range names {
