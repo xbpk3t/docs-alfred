@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/xbpk3t/docs-alfred/internal/gh/index"
-	"github.com/xbpk3t/docs-alfred/pkg/urlutil"
 	"github.com/xbpk3t/docs-alfred/pkg/wf"
 )
 
@@ -50,7 +49,7 @@ func FormatAlfredItems(repos ghindex.Repos, docsURL, query string) []wf.AlfredIt
 		}
 
 		// alt → Open URL (nix flake/attr when present)
-		if ghindex.HasNix(repo) && repo.Nix != nil && urlutil.ValidateFetchURL(*repo.Nix) == nil {
+		if ghindex.HasNix(repo) && repo.Nix != nil && ghindex.IsSafeRepoFieldURL(*repo.Nix) {
 			item.Mods["alt"] = &wf.AlfredMod{
 				Valid:    true,
 				Arg:      *repo.Nix,

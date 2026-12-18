@@ -679,21 +679,6 @@ func renderSliceElements(b *strings.Builder, fv reflect.Value) {
 // It shares the same shape as aiClassification and can be used interchangeably.
 type classifyOnlyResult = aiClassification
 
-// promptForUnit maps a URL's processing unit to its prompt template.
-// The registry is declarative: add a unit → add a row here + a .txt in
-// prompt/prompts. Every template shares the same JSON output schema; the
-// answer template pins topicPath/wikiType from promptData instead of choosing.
-func promptForUnit(unit types.UnitType) string {
-	switch unit {
-	case types.UnitQnA:
-		return "qna-summary.txt"
-	case types.UnitAnswer:
-		return "answer-summary.txt"
-	default:
-		return "classify-json.txt"
-	}
-}
-
 // classifyOnly runs the AI classification call. AI/network failures are
 // retried only inside ChatContext; malformed JSON/validation failures get a
 // bounded re-ask here without multiplying the transport retries.
@@ -708,7 +693,7 @@ func (c *Classifier) classifyOnly(
 ) (*aiClassification, error) {
 	// A pinned post renders its template against the pin, so it has no
 	// candidates to render; the template's {{if .TopicPath}} skips the block.
-	promptText, err := prompt.Render(promptForUnit(unit), &promptData{
+	promptText, err := prompt.Render(prompt.Select(urlStr, unit), &promptData{
 		CandidateTree: FormatTopicCandidatesGrouped(candidates),
 		Title:         textutil.TruncateUTF8(title, 200),
 		URL:           urlStr,

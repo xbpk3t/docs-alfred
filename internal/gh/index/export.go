@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	yaml "github.com/goccy/go-yaml"
 	"github.com/xbpk3t/docs-alfred/internal/gh/model/gh"
 	"github.com/xbpk3t/docs-alfred/pkg/fileutil"
 	"github.com/xbpk3t/docs-alfred/pkg/parser"
-	"github.com/xbpk3t/docs-alfred/pkg/urlutil"
 )
 
 // LoadConfigReposFromDir renders split data/gh YAML files into remote Alfred records.
@@ -144,7 +144,7 @@ func validateRepoURLs(repo *gh.Repo) error {
 		if field.value == "" {
 			continue
 		}
-		if err := urlutil.ValidateFetchURL(field.value); err != nil {
+		if err := validateRepoFieldURL(field.value); err != nil {
 			return fmt.Errorf("invalid repo %s %q: %w", field.name, field.value, err)
 		}
 	}
@@ -161,6 +161,13 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// IsSafeRepoFieldURL reports whether a repo field value is safe to expose as
+// an Alfred modifier argument. It rejects dangerous explicit schemes while
+// allowing http(s), nix flake refs, and relative doc paths.
+func IsSafeRepoFieldURL(raw string) bool {
+	return validateRepoFieldURL(raw) == nil
 }
 
 // ValidateConfigYAML verifies that bytes are parseable and useful as an Alfred index.
@@ -190,4 +197,30 @@ func ValidateConfigYAMLFile(path string) error {
 	}
 
 	return ValidateConfigYAML(data)
+}
+
+// validateRepoFieldURL rejects URL shapes that must never reach an Alfred
+// argument (file://, javascript:, and other explicit dangerous schemes).
+// Relative doc paths and nix flake refs (github:owner/repo#attr) are valid
+// catalog values, so they are deliberately allowed.
+func validateRepoFieldURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	for _, r := range raw {
+		if (r < 0x20 || r == 0x7f) && r != '\t' {
+			return fmt.Errorf("URL contains control character U+%04X", r)
+		}
+	}
+	i := strings.Index(raw, ":")
+	if i < 0 {
+		return nil // relative path
+	}
+	scheme := strings.ToLower(raw[:i])
+	switch scheme {
+	case "http", "https", "github":
+		return nil
+	default:
+		return fmt.Errorf("unsupported scheme %q", scheme)
+	}
 }

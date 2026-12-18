@@ -1,0 +1,111 @@
+package prompt
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/xbpk3t/docs-alfred/internal/docs/wiki/types"
+)
+
+func TestSelectDomainRoutes(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		unit types.UnitType
+		want string
+	}{
+		{
+			name: "nix-about github repo uses quick-judgment prompt",
+			url:  "https://github.com/nix-community/nix-about",
+			unit: types.UnitArticle,
+			want: "nix-repo.txt",
+		},
+		{
+			name: "nix-about with trailing path and query still matches",
+			url:  "https://github.com/nix-community/nix-about/blob/main/README.md?plain=1",
+			unit: types.UnitArticle,
+			want: "nix-repo.txt",
+		},
+		{
+			name: "nix-about on gitlab matches",
+			url:  "https://gitlab.com/foo/nix-about",
+			unit: types.UnitArticle,
+			want: "nix-repo.txt",
+		},
+		{
+			name: "other github repo falls back to article",
+			url:  "https://github.com/foo/bar",
+			unit: types.UnitArticle,
+			want: "classify-json.txt",
+		},
+		{
+			name: "lookalike host does not match",
+			url:  "https://github.com.evil.test/nix-about",
+			unit: types.UnitArticle,
+			want: "classify-json.txt",
+		},
+		{
+			name: "domain route does not hijack qna unit",
+			url:  "https://github.com/nix-community/nix-about/discussions/1",
+			unit: types.UnitQnA,
+			want: "qna-summary.txt",
+		},
+		{
+			name: "domain route does not hijack answer unit",
+			url:  "https://github.com/nix-community/nix-about/answer/1",
+			unit: types.UnitAnswer,
+			want: "answer-summary.txt",
+		},
+		{
+			name: "malformed url falls back to unit",
+			url:  "://bad-url/nix-about",
+			unit: types.UnitArticle,
+			want: "classify-json.txt",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, Select(tt.url, tt.unit))
+		})
+	}
+}
+
+func TestSelectUnitFallbacks(t *testing.T) {
+	assert.Equal(t, "qna-summary.txt", Select("https://www.zhihu.com/question/123", types.UnitQnA))
+	assert.Equal(t, "answer-summary.txt", Select("https://www.zhihu.com/question/123/answer/456", types.UnitAnswer))
+	assert.Equal(t, "classify-json.txt", Select("https://example.com/post", types.UnitArticle))
+	assert.Equal(t, "classify-json.txt", Select("https://example.com/post", types.UnitType("unknown")))
+}
+
+func TestEveryRouteTemplateExists(t *testing.T) {
+	names := make(map[string]bool)
+	for _, r := range routes {
+		names[r.promptFile] = true
+	}
+	for _, name := range unitFallbacks {
+		names[name] = true
+	}
+	data := struct {
+		CandidateTree string
+		Title         string
+		URL           string
+		ContentType   string
+		Content       string
+		TopicPath     string
+		WikiType      string
+	}{
+		CandidateTree: "- path: AI/LLM/demo | title: Demo | source: test",
+		Title:         "title",
+		URL:           "https://example.com",
+		ContentType:   "text",
+		Content:       "body",
+	}
+
+	for name := range names {
+		out, err := Render(name, data)
+		require.NoError(t, err, "template %s must be renderable", name)
+		assert.NotContains(t, out, "{{", "template %s has unresolved action", name)
+	}
+}

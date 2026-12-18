@@ -311,6 +311,42 @@ func TestClassifyURLInTopicPinsAnswerPrompt(t *testing.T) {
 	assert.Equal(t, 1, calls, "child answers skip the verify pass")
 }
 
+// A nix-about repo is digested with the quick-judgment prompt, not the generic
+// deep-summary prompt. This exercises the real ClassifyURL path, including
+// prompt.Select, rather than only testing the router in isolation.
+func TestClassifyURLNixRepoUsesQuickPrompt(t *testing.T) {
+	var captured string
+	calls := 0
+	c := NewClassifier(nil, t.TempDir(), "", WithChatFn(
+		func(_ context.Context, _ *ai.ClientConfig, messages []ai.Message) (string, error) {
+			calls++
+			captured = messages[0].Content
+
+			return `{"topicPath":"infra/nixos/nix-tools","wikiType":"review","contentType":"text",
+				"summary":{"overview":"quick verdict","keyPoints":["reason"]},
+				"metadata":{"contentType":"repo","tags":["nix","nixos","flake"],"verdict":"try"},
+				"confidence":0.9,"needsManualReview":false}`, nil
+		},
+	))
+	c.loadGHTopics = func() ([]ghindex.TopicCandidate, error) {
+		return []ghindex.TopicCandidate{{Path: "infra/nixos/nix-tools", Display: "nix-tools"}}, nil
+	}
+
+	result, err := c.ClassifyURL(
+		context.Background(),
+		"https://github.com/nix-community/nix-about",
+		"nix-about repo",
+		"一个 nix 工具仓库的 README 内容，足够长以通过内容检查。",
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Contains(t, captured, "快速判断，不需要太深入", "nix-about must use the quick-judgment prompt")
+	assert.Contains(t, captured, "是否值得加", "the quick prompt centers on the adopt verdict")
+	assert.NotContains(t, captured, "读者只看你的摘要就能掌握原文 90%", "generic deep-summary rules must not leak in")
+	assert.Equal(t, 1, calls, "repo metadata skips the verify pass")
+}
+
 // An answer permalink added on its own has no thread to inherit from, so the
 // answer template must fall back to choosing a topic from the candidate tree.
 func TestClassifyURLAnswerWithoutPinChoosesOwnTopic(t *testing.T) {
@@ -994,15 +1030,6 @@ func TestPromptRenderVerifySimple(t *testing.T) {
 	assert.Contains(t, out, "https://example.com")
 	assert.Contains(t, out, "assertions")
 	assert.Contains(t, out, "body")
-}
-
-// --- unit prompt registry ---
-
-func TestPromptForUnit(t *testing.T) {
-	assert.Equal(t, "classify-json.txt", promptForUnit(types.UnitArticle))
-	assert.Equal(t, "qna-summary.txt", promptForUnit(types.UnitQnA))
-	assert.Equal(t, "answer-summary.txt", promptForUnit(types.UnitAnswer))
-	assert.Equal(t, "classify-json.txt", promptForUnit(types.UnitType("unknown")))
 }
 
 // An answer is its own entry now, so the summary carries no per-answer list —
