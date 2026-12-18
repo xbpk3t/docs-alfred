@@ -122,10 +122,23 @@ func TestEveryRouteTemplateExists(t *testing.T) {
 		Content:       "body",
 	}
 
+	// A misspelled {{template "name" .}} is silently dropped by text/template,
+	// so a render check alone would let a prompt lose its output schema. Assert
+	// that every composed section actually appears in the rendered output.
+	requiredMarkers := map[string][]string{
+		"classify-json.txt":  {"## Output Schema", "## 类型约束", "候选 topic path"},
+		"qna-summary.txt":    {"## Output Schema", "## 类型约束", "候选 topic path"},
+		"answer-summary.txt": {"## Output Schema", "## 类型约束", "候选 topic path"},
+		"nix-repo.txt":       {"## Output Schema", "## 类型约束", "候选 topic path"},
+	}
+
 	for name := range names {
 		out, err := Render(name, data)
 		require.NoError(t, err, "template %s must be renderable", name)
 		assert.NotContains(t, out, "{{", "template %s has unresolved action", name)
+		for _, marker := range requiredMarkers[name] {
+			assert.Contains(t, out, marker, "template %s must include shared section %q", name, marker)
+		}
 	}
 }
 
