@@ -2,21 +2,7 @@
 
 注意：这是快速判断模板，只用于 nix-about repo；分类和摘要都应围绕"值不值得加入"展开，而不是复述 README 的全部技术细节。
 
-{{if .TopicPath}}## 已知归档位置（不要重新选择）
-本条目继承其所属问题的 topic path：
-
-- topicPath: {{.TopicPath}}
-- wikiType: {{.WikiType}}
-
-**topicPath 和 wikiType 必须原样返回上面给出的值**，不要改写、不要替换、不要返回 "none"。
-{{else}}## 候选 topic path（tag/type/topic 分层结构）
-只能从下面列表的 topic 中选择；如果没有合适候选，topicPath 返回 "none"。
-注意：topicPath 格式为 {tag}/{type}/{topic}，如 AI/LLM/claude-code。必须选择完整的三层路径。
-
-{{.CandidateTree}}
-
-明确匹配必须归档：核心主题与某一候选 path 明确对应时，必须选择该 path 并设置 needsManualReview=false，不得因「略犹豫」返回 none。
-{{end}}
+{{template "topic-selection" .}}
 ## 待处理条目
 - URL: {{.URL}}
 - 标题: {{.Title}}
@@ -34,9 +20,7 @@
 - overview 必须 2-3 句：第一句直接给结论「值得加 / 可观望 / 跳过」，第二句说清这个 nix tool 解决什么问题、适合谁，第三句点出主要代价或风险。不要写"本文介绍了 XX"这种空洞开头。
 - keyPoints 给 2-4 条即可，每条是支撑上述结论的具体理由（安装接入成本、与常见 nix 工作流的契合度、维护状态、替代方案等）；不要把 README 的 feature list 复述一遍。
 - actionableAdvice 给 0-2 条具体下一步（如"在 flake 中先试用到某类主机"或"先看它的 X 功能是否覆盖你的场景"）；没有明确建议可留空。
-- 术语保留：nix、flake、home-manager、nixos 等英文技术术语保留原文。
-- 输出语言：描述性字段一律用简体中文。
-- 区分「作者声称」和「客观事实」，用「作者认为」「项目文档称」等措辞标注。
+{{template "language-rules" .}}
 
 ## metadata 字段说明
 - 仓库类：metadata.contentType = "repo"；verdict 必填（"watch"|"skip"|"try"），对应上面的快速判断结论。
@@ -44,44 +28,8 @@
 - tags 3-5 个即可；quality 格式 "X/5"。
 - duration / transcriptQuality 本模板不适用，留空字符串。
 
-## 类型约束
-以下字段必须是 JSON 数组（不是逗号分隔的字符串）：
-- tags: string[]
-- summary.keyPoints: string[]
-- summary.keyQuotes: string[]
-
-## Output Schema
-只返回一个合法的 JSON object，不要 Markdown code fence、不要额外解释、不要在 JSON 前后加任何文本。
-
-Schema:
-{
-  "topicPath": "{{if .TopicPath}}{{.TopicPath}}{{else}}候选 path 或 none{{end}}",
-  "wikiType": "{{if .WikiType}}{{.WikiType}}{{else}}review|research|inbox{{end}}",
-  "contentType": "text",
-  "summary": {
-    "overview": "2-3 句快速判断：是否值得加这个 nix tool、适合谁、主要风险",
-    "detail": "可选；只有正文足够长且结论需要展开时写，否则省略",
-    "keyPoints": ["理由 1（具体数据/细节）", "理由 2"],
-    "keyQuotes": ["关键原文引用或数据（可选）"],
-    "actionableAdvice": ["可落地的尝试/放弃建议"],
-    "worthNoting": "后续值得关注的点（可选）"
-  },
-  "metadata": {
-    "contentType": "repo",
-    "tags": ["tag1", "tag2"],
-    "quality": "4/5",
-    "author": "仓库所有者",
-    "uncertainties": "需要核实的信息（可选）",
-    "duration": "",
-    "transcriptQuality": "",
-    "verdict": "watch|skip|try",
-    "stars": 0,
-    "language": ""
-  },
-  "confidence": 0.0,
-  "needsManualReview": false
-}
-
+{{template "type-constraints" .}}
+{{template "output-schema" .}}
 ## 兜底规则
 如果正文是错误页、登录页、空壳页面或缺少判断依据，overview 如实描述并降低 confidence；
 不要为了凑 verdict 编造结论。正文完全为空时不返回本模板（pipeline 会跳过）。

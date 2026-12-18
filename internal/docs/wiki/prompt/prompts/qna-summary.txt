@@ -2,11 +2,7 @@
 
 注意：每条回答的**完整内容已作为独立条目单独归档**，本条目只负责问题层面的综述，不要试图复述每一条回答的全部内容。
 
-## 候选 topic path（tag/type/topic 分层结构）
-只能从下面列表的 topic 中选择；如果没有合适候选，topicPath 返回 "none"。
-注意：topicPath 格式为 {tag}/{type}/{topic}，如 AI/LLM/claude-code。必须选择完整的三层路径。
-
-{{.CandidateTree}}
+{{template "topic-selection" .}}
 
 ## 待处理条目
 - URL: {{.URL}}
@@ -52,49 +48,13 @@
 - uncertainties: 回答间冲突、需核实的信息
 - duration/transcriptQuality 仅 media；verdict/stars/language 仅 repo
 
-## 类型约束
-以下字段必须是 JSON 数组（不是逗号分隔的字符串）：
-- tags: string[]、summary.keyPoints: string[]、summary.keyQuotes: string[]（2-4 条）
+{{template "type-constraints" .}}
 
 ## 摘要质量要求
 - overview 含具体细节/数据，不得空洞（「本文介绍」类句式在聚合场景 = 未理解任务）。
-- 摘要描述性字段一律用简体中文（无论正文语言）；术语保留原文；keyQuotes 保留原文引用，不翻译。
-- 区分「回答者声称」与「客观事实」，overview 中用「多数回答认为」「部分回答称」标注。
+{{template "language-rules" .}}
 
-## Output Schema
-只返回一个合法的 JSON object，不要 Markdown code fence、不要额外解释、不要在 JSON 前后加任何文本。
 
-Schema:
-{
-  "topicPath": "候选 path 或 none",
-  "wikiType": "review|research|inbox",
-  "contentType": "text|video|audio",
-  "summary": {
-    "overview": "问题+共识+分歧（3-5 句）",
-    "detail": "共识-分歧 结构化展开（可选）",
-    "keyPoints": [
-      "（作者 @昵称，N 赞同）核心观点 1",
-      "（作者 @昵称，N 赞同）核心观点 2"
-    ],
-    "keyQuotes": ["代表原文引用 1", "代表原文引用 2"],
-    "actionableAdvice": ["可落地建议 1"],
-    "worthNoting": "争议未决/待跟进方向"
-  },
-  "metadata": {
-    "contentType": "text|media|repo",
-    "tags": ["tag1", "tag2", "tag3"],
-    "quality": "4/5",
-    "author": "",
-    "uncertainties": "",
-    "duration": "",
-    "transcriptQuality": "",
-    "verdict": "",
-    "stars": 0,
-    "language": ""
-  },
-  "confidence": 0.0,
-  "needsManualReview": false
-}
-
+{{template "output-schema" .}}
 ## 兜底规则
 如果正文是错误页、登录页、空壳页面、无法判断主题且候选都不匹配 → topicPath "none"、wikiType "inbox"、needsManualReview=true。

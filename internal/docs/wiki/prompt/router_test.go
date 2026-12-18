@@ -113,6 +113,7 @@ func TestEveryRouteTemplateExists(t *testing.T) {
 		Content       string
 		TopicPath     string
 		WikiType      string
+		PromptMode    string
 	}{
 		CandidateTree: "- path: AI/LLM/demo | title: Demo | source: test",
 		Title:         "title",
@@ -126,4 +127,38 @@ func TestEveryRouteTemplateExists(t *testing.T) {
 		require.NoError(t, err, "template %s must be renderable", name)
 		assert.NotContains(t, out, "{{", "template %s has unresolved action", name)
 	}
+}
+
+func TestSharedSchemaModeBranches(t *testing.T) {
+	data := struct {
+		CandidateTree string
+		Title         string
+		URL           string
+		ContentType   string
+		Content       string
+		TopicPath     string
+		WikiType      string
+		PromptMode    string
+	}{
+		CandidateTree: "- path: AI/LLM/demo | title: Demo | source: test",
+		Title:         "title",
+		URL:           "https://example.com",
+		ContentType:   "text",
+		Content:       "body",
+	}
+
+	data.PromptMode = ""
+	standard, err := Render("classify-json.txt", data)
+	require.NoError(t, err)
+	assert.Contains(t, standard, `"contentType": "text|video|audio"`)
+	assert.Contains(t, standard, `"contentType": "text|media|repo"`)
+	assert.Contains(t, standard, "3-5 句概括")
+
+	data.PromptMode = "quick-repo"
+	quick, err := Render("nix-repo.txt", data)
+	require.NoError(t, err)
+	assert.Contains(t, quick, `"contentType": "text",`)
+	assert.Contains(t, quick, `"contentType": "repo",`)
+	assert.Contains(t, quick, "2-3 句快速判断")
+	assert.NotContains(t, quick, `"contentType": "text|video|audio"`)
 }

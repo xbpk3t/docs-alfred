@@ -18,6 +18,9 @@ type route struct {
 	pathPart   string
 	unit       types.UnitType
 	promptFile string
+	// mode is passed to the shared schema fragment as .PromptMode so one
+	// {{define "output-schema"}} can serve quick-judgment and deep summaries.
+	mode string
 }
 
 // routes is ordered by specificity: domain-specific rows first, then the
@@ -31,6 +34,7 @@ var routes = []route{
 		pathPart:   "/nix-about",
 		unit:       types.UnitArticle,
 		promptFile: "nix-repo.txt",
+		mode:       "quick-repo",
 	},
 }
 
@@ -42,14 +46,27 @@ var unitFallbacks = map[types.UnitType]string{
 	types.UnitArticle: "classify-json.txt",
 }
 
-// Select returns the prompt template for a URL and its processing unit.
+// Selection is the full prompt choice: template file plus the mode passed to
+// shared schema fragments. Both come from the same table row.
+type Selection struct {
+	File string
+	Mode string
+}
+
+// Select returns the prompt template name for a URL and its processing unit.
+// Kept for callers/tests that only need the filename.
+func Select(rawURL string, unit types.UnitType) string {
+	return SelectDetail(rawURL, unit).File
+}
+
+// SelectDetail returns the full prompt selection, including the schema mode.
 // The first matching domain route wins; otherwise the unit fallback applies.
 // An unknown unit falls back to the article template, matching the old
 // promptForUnit behavior.
-func Select(rawURL string, unit types.UnitType) string {
+func SelectDetail(rawURL string, unit types.UnitType) Selection {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
-		return fallbackFor(unit)
+		return Selection{File: fallbackFor(unit)}
 	}
 	host := strings.ToLower(parsed.Hostname())
 	path := parsed.Path
@@ -65,10 +82,10 @@ func Select(rawURL string, unit types.UnitType) string {
 			continue
 		}
 
-		return r.promptFile
+		return Selection{File: r.promptFile, Mode: r.mode}
 	}
 
-	return fallbackFor(unit)
+	return Selection{File: fallbackFor(unit)}
 }
 
 func domainMatches(host string, domains []string) bool {

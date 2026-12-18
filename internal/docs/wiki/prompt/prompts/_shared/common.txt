@@ -1,0 +1,65 @@
+{{define "topic-selection"}}{{if .TopicPath}}## 已知归档位置（不要重新选择）
+本条目继承其所属问题的 topic path：
+
+- topicPath: {{.TopicPath}}
+- wikiType: {{.WikiType}}
+
+**topicPath 和 wikiType 必须原样返回上面给出的值**，不要改写、不要替换、不要返回 "none"。
+{{else}}## 候选 topic path（tag/type/topic 分层结构）
+只能从下面列表的 topic 中选择；如果没有合适候选，topicPath 返回 "none"。
+注意：topicPath 格式为 {tag}/{type}/{topic}，如 AI/LLM/claude-code。必须选择完整的三层路径。
+
+{{.CandidateTree}}
+
+明确匹配必须归档：核心主题与某一候选 path 明确对应时，必须选择该 path 并设置 needsManualReview=false，不得因「略犹豫」返回 none。
+{{end}}{{end}}
+
+{{define "type-constraints"}}## 类型约束
+以下字段必须是 JSON 数组（不是逗号分隔的字符串）：
+- tags: string[]
+- summary.keyPoints: string[]
+- summary.keyQuotes: string[]
+{{end}}
+
+{{define "language-rules"}}- **术语保留**：原文中的英文技术术语（如 "rate limiting", "flake", "leader election"）应当保留原文，不要在中文概括中意译成模糊描述
+- **输出语言**：无论正文是中文还是英文，summary 的描述性字段（overview、detail、keyPoints、actionableAdvice、worthNoting）一律用简体中文；英文技术术语、产品名、代码标识保留原文，只翻译句子，不意译术语。metadata.uncertainties 也用中文。keyQuotes 保留原文引用，不翻译；tags 可中英双语。
+- **客观性标记**：区分「作者声称」和「客观事实」，在 overview 中用「作者认为」「实验表明」「项目文档称」等措辞标注
+{{end}}
+
+{{define "output-schema"}}## Output Schema
+只返回一个合法的 JSON object，不要 Markdown code fence、不要额外解释、不要在 JSON 前后加任何文本。
+
+Schema:
+{
+  "topicPath": "{{if .TopicPath}}{{.TopicPath}}{{else}}候选 path 或 none{{end}}",
+  "wikiType": "{{if .WikiType}}{{.WikiType}}{{else}}review|research|inbox{{end}}",
+{{if eq .PromptMode "quick-repo"}}  "contentType": "text",
+{{else}}  "contentType": "text|video|audio",
+{{end}}  "summary": {
+{{if eq .PromptMode "quick-repo"}}    "overview": "2-3 句快速判断：是否值得加这个 nix tool、适合谁、主要风险",
+    "detail": "可选；只有正文足够长且结论需要展开时写，否则省略",
+    "keyPoints": ["理由 1（具体数据/细节）", "理由 2"],
+{{else}}    "overview": "3-5 句概括，含具体技术细节、数据指标和结论",
+    "detail": "详细摘要（按逻辑层次展开，可选）",
+    "keyPoints": ["要点 1（附带具体数据/细节）", "要点 2", "要点 3"],
+{{end}}    "keyQuotes": ["代表原文引用或数据 1", "引用/数据 2（可选）"],
+    "actionableAdvice": ["可落地的建议/尝试 1", "建议 2"],
+    "worthNoting": "后续关注方向或值得进一步研究的主题"
+  },
+  "metadata": {
+{{if eq .PromptMode "quick-repo"}}    "contentType": "repo",
+{{else}}    "contentType": "text|media|repo",
+{{end}}    "tags": ["tag1", "tag2", "tag3"],
+    "quality": "4/5",
+    "author": "作者名（无则空字符串）",
+    "uncertainties": "需要核实的信息（可选，无则空字符串）",
+    "duration": "15:23（仅 media，无则空字符串）",
+    "transcriptQuality": "good|fair|poor（仅 media，无则空字符串）",
+    "verdict": "watch|skip|try（仅 repo，无则空字符串）",
+    "stars": 2564,
+    "language": "Python（仅 repo，无则空字符串）"
+  },
+  "confidence": 0.0,
+  "needsManualReview": false
+}
+{{end}}

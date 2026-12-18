@@ -693,7 +693,8 @@ func (c *Classifier) classifyOnly(
 ) (*aiClassification, error) {
 	// A pinned post renders its template against the pin, so it has no
 	// candidates to render; the template's {{if .TopicPath}} skips the block.
-	promptText, err := prompt.Render(prompt.Select(urlStr, unit), &promptData{
+	selection := prompt.SelectDetail(urlStr, unit)
+	promptText, err := prompt.Render(selection.File, &promptData{
 		CandidateTree: FormatTopicCandidatesGrouped(candidates),
 		Title:         textutil.TruncateUTF8(title, 200),
 		URL:           urlStr,
@@ -701,6 +702,7 @@ func (c *Classifier) classifyOnly(
 		Content:       textutil.TruncateUTF8(content, maxLen),
 		TopicPath:     pin.TopicPath,
 		WikiType:      string(pin.WikiType),
+		PromptMode:    selection.Mode,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("render classify prompt: %w", err)
@@ -923,6 +925,10 @@ type promptData struct {
 	Content       string
 	TopicPath     string
 	WikiType      string
+	// PromptMode selects the shared output-schema variant: "quick" for the
+	// nix-about adopt-or-skip verdict, "" for the standard deep summary.
+	// A single field keeps the JSON contract in one shared template.
+	PromptMode string
 }
 
 func (c *Classifier) classificationCandidates(
