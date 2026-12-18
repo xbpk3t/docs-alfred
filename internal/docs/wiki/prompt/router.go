@@ -14,13 +14,11 @@ import (
 // add a row + a .txt in prompts/ to support a new domain, no selector changes.
 type route struct {
 	name       string
-	domains    []string
 	pathPart   string
 	unit       types.UnitType
 	promptFile string
-	// mode is passed to the shared schema fragment as .PromptMode so one
-	// {{define "output-schema"}} can serve quick-judgment and deep summaries.
-	mode string
+	mode       string
+	domains    []string
 }
 
 // routes is ordered by specificity: domain-specific rows first, then the
