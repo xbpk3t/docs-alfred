@@ -58,6 +58,24 @@ func TestSelectDomainRoutes(t *testing.T) {
 			want: "answer-summary.txt",
 		},
 		{
+			name: "userinfo on github host still matches domain route",
+			url:  "https://user:pw@github.com/nix-community/nix-about",
+			unit: types.UnitArticle,
+			want: "nix-repo.txt",
+		},
+		{
+			name: "uppercase scheme and host match case-insensitively",
+			url:  "HTTPS://GITHUB.COM/nix-community/nix-about",
+			unit: types.UnitArticle,
+			want: "nix-repo.txt",
+		},
+		{
+			name: "target in query string on another host does not match",
+			url:  "https://evil.test/?u=https://github.com/nix-community/nix-about",
+			unit: types.UnitArticle,
+			want: "classify-json.txt",
+		},
+		{
 			name: "malformed url falls back to unit",
 			url:  "://bad-url/nix-about",
 			unit: types.UnitArticle,

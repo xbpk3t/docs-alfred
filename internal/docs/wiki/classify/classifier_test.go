@@ -341,6 +341,9 @@ func TestClassifyURLNixRepoUsesQuickPrompt(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
+	assert.Equal(t, "infra/nixos/nix-tools", result.TopicPath)
+	assert.Equal(t, types.TypeRepoEval, result.WikiType)
+	assert.Equal(t, "text", result.ContentType)
 	assert.Contains(t, captured, "快速判断，不需要太深入", "nix-about must use the quick-judgment prompt")
 	assert.Contains(t, captured, "是否值得加", "the quick prompt centers on the adopt verdict")
 	assert.NotContains(t, captured, "读者只看你的摘要就能掌握原文 90%", "generic deep-summary rules must not leak in")
