@@ -5,8 +5,8 @@ import (
 )
 
 // UnitType classifies a URL into a content-processing unit. Each unit has its
-// own prompt template and digest shape; the mapping lives in the classifier's
-// prompt registry (see internal/docs/wiki/classify promptForUnit).
+// own prompt template and digest shape; the mapping lives in the prompt
+// package's declarative router (see internal/docs/wiki/prompt.Select).
 type UnitType string
 
 const (
