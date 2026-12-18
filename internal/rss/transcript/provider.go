@@ -123,9 +123,9 @@ func pickBestTranscriptLink(links []TranscriptLink) *TranscriptLink {
 		"application/json": 1, "text/html": 0,
 	}
 
-	best := &links[0]
-	bestScore := getLinkScore(best, rank)
-	for i := 1; i < len(links); i++ {
+	var best *TranscriptLink
+	bestScore := -1
+	for i := range links {
 		if s := getLinkScore(&links[i], rank); s > bestScore {
 			best = &links[i]
 			bestScore = s
