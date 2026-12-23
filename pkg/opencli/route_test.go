@@ -245,6 +245,9 @@ func TestHasAdapter(t *testing.T) {
 		{"https://www.reddit.com/r/test", true},
 		{"https://news.ycombinator.com/item?id=1", true},
 		{"https://zhuanlan.zhihu.com/p/123", true},
+		{"https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f", true},
+		{"https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9?rid=7f1c63fc", true},
+		{"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d", true},
 		{"https://t.co/abc123", false},
 		{"https://example.com", false},
 	}
@@ -258,6 +261,9 @@ func TestHasAdapter(t *testing.T) {
 func TestNeedsSiteAdapter(t *testing.T) {
 	assert.True(t, NeedsSiteAdapter("https://www.bilibili.com/video/BV1xx"))
 	assert.True(t, NeedsSiteAdapter("https://mp.weixin.qq.com/s/abc"))
+	assert.True(t, NeedsSiteAdapter("https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f"))
+	assert.True(t, NeedsSiteAdapter("https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9"))
+	assert.True(t, NeedsSiteAdapter("https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d"))
 	// Web-read routes still run through opencli, but a plain HTTP fetch can
 	// serve the same page, so they do not need to reserve the browser.
 	assert.False(t, NeedsSiteAdapter("https://www.bilibili.com/opus/123"))
@@ -340,4 +346,68 @@ func TestCommandForURL_bilibiliVideoStillUsesVideoAdapter(t *testing.T) {
 	adapter, args := CommandForURL("https://www.bilibili.com/video/BV1xx411c7mD")
 	assert.Equal(t, AdapterBilibili, adapter)
 	assert.Equal(t, subcmdVideo, args[0])
+}
+
+func TestCommandForURL_chatAdapters(t *testing.T) {
+	tests := []struct {
+		name     string
+		url      string
+		wantAdap string
+		wantArgs []string
+	}{
+		{
+			name:     "deepseek conversation URL",
+			url:      "https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f",
+			wantAdap: AdapterDeepseek,
+			wantArgs: []string{
+				"detail",
+				"https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f",
+				"--format", "md",
+			},
+		},
+		{
+			name:     "grok conversation URL drops rid query",
+			url:      "https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9?rid=7f1c63fc-e13c-4967-9a3d-bac890f8eef4",
+			wantAdap: AdapterGrok,
+			wantArgs: []string{
+				"detail",
+				"https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9",
+				"--format", "md",
+			},
+		},
+		{
+			name:     "chatgpt conversation URL",
+			url:      "https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+			wantAdap: AdapterChatGPT,
+			wantArgs: []string{
+				"detail",
+				"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+				"--format", "md",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			adapter, args := CommandForURL(tt.url)
+			assert.Equal(t, tt.wantAdap, adapter)
+			assert.Equal(t, tt.wantArgs, args)
+			assert.Equal(t, "detail", SubcommandForURL(tt.url))
+		})
+	}
+}
+
+func TestCommandForURL_chatDomainsWithoutConversationPathFallBackToWeb(t *testing.T) {
+	for _, rawURL := range []string{
+		"https://chat.deepseek.com/",
+		"https://grok.com/",
+		"https://chatgpt.com/",
+	} {
+		t.Run(rawURL, func(t *testing.T) {
+			adapter, args := CommandForURL(rawURL)
+			assert.Equal(t, AdapterWeb, adapter)
+			assert.Equal(t, subcmdRead, args[0])
+			assert.Empty(t, SubcommandForURL(rawURL))
+			assert.False(t, NeedsSiteAdapter(rawURL))
+		})
+	}
 }

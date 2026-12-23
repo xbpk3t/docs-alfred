@@ -32,6 +32,9 @@ const (
 	AdapterWeixin   = "weixin"
 	AdapterReddit   = "reddit"
 	AdapterHN       = "hackernews"
+	AdapterDeepseek = "deepseek"
+	AdapterGrok     = "grok"
+	AdapterChatGPT  = "chatgpt"
 	AdapterWeb      = "web"
 )
 
@@ -147,6 +150,11 @@ var routes = []route{
 	{adapter: AdapterWeixin, subcmd: "download", domains: []string{"mp.weixin.qq.com"}, pathContains: "/s"},
 	{adapter: AdapterReddit, subcmd: subcmdRead, domains: []string{"reddit.com"}},
 	{adapter: AdapterHN, subcmd: subcmdRead, domains: []string{"news.ycombinator.com"}, pathContains: "/item"},
+	// AI chat conversations require the adapter's logged-in browser session;
+	// the generic web reader only gets the JS shell/login page.
+	{adapter: AdapterDeepseek, subcmd: "detail", domains: []string{"chat.deepseek.com"}, pathContains: "/a/chat/s/"},
+	{adapter: AdapterGrok, subcmd: "detail", domains: []string{"grok.com"}, pathContains: "/c/"},
+	{adapter: AdapterChatGPT, subcmd: "detail", domains: []string{"chatgpt.com"}, pathContains: "/c/"},
 }
 
 // routeFor returns the matching route for a URL, if any.
