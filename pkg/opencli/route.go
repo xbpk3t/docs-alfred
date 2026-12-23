@@ -113,6 +113,9 @@ type route struct {
 	format       string
 	domains      []string
 	limit        int
+	// siteSession overrides opencli's --site-session mode (e.g. "ephemeral").
+	// Empty = adapter default. Used when a persistent site session returns empty.
+	siteSession string
 }
 
 // defaultFormat is the opencli output format when a route does not override it.
@@ -152,7 +155,8 @@ var routes = []route{
 	{adapter: AdapterHN, subcmd: subcmdRead, domains: []string{"news.ycombinator.com"}, pathContains: "/item"},
 	// AI chat conversations require the adapter's logged-in browser session;
 	// the generic web reader only gets the JS shell/login page.
-	{adapter: AdapterDeepseek, subcmd: "detail", domains: []string{"chat.deepseek.com"}, pathContains: "/a/chat/s/"},
+	// deepseek's persistent site session returns EMPTY_RESULT (tab stuck at about:blank); ephemeral works.
+	{adapter: AdapterDeepseek, subcmd: "detail", domains: []string{"chat.deepseek.com"}, pathContains: "/a/chat/s/", siteSession: "ephemeral"},
 	{adapter: AdapterGrok, subcmd: "detail", domains: []string{"grok.com"}, pathContains: "/c/"},
 	{adapter: AdapterChatGPT, subcmd: "detail", domains: []string{"chatgpt.com"}, pathContains: "/c/"},
 }
@@ -268,7 +272,12 @@ func argsForRoute(r *route, rawURL string) []string {
 		return []string{r.subcmd, urlFlag, cleanURL, "--format", r.outputFormat()}
 	}
 
-	return []string{r.subcmd, cleanURL, "--format", r.outputFormat()}
+	args := []string{r.subcmd, cleanURL, "--format", r.outputFormat()}
+	if r.siteSession != "" {
+		args = append(args, "--site-session", r.siteSession)
+	}
+
+	return args
 }
 
 // outputFormat returns the route's declared format, or the default.

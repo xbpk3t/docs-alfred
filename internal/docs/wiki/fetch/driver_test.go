@@ -1257,6 +1257,7 @@ func TestOpenCLIDriverFetchContentChatAdapters(t *testing.T) {
 				"deepseek", "detail",
 				"https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f",
 				"--format", "md",
+				"--site-session", "ephemeral",
 			},
 		},
 		{
