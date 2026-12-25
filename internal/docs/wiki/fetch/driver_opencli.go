@@ -204,6 +204,13 @@ func newOpenCLIDriver(opts DriverOptions) *openCLIDriver {
 			slog.Warn("failed to set opencli browser timeout", "error", err)
 		}
 	}
+	// Site adapters already default to a background window; pin it so an
+	// adapter declaring foreground cannot steal focus from the user.
+	if os.Getenv("OPENCLI_WINDOW") == "" {
+		if err := os.Setenv("OPENCLI_WINDOW", "background"); err != nil {
+			slog.Warn("failed to set opencli window mode", "error", err)
+		}
+	}
 
 	return &openCLIDriver{
 		maxBodySize:  maxBody,

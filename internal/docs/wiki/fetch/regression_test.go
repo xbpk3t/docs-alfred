@@ -212,6 +212,13 @@ func TestReviewOpenCLIBrowserTimeoutEnv(t *testing.T) {
 	assert.Equal(t, "180", os.Getenv("OPENCLI_BROWSER_COMMAND_TIMEOUT"))
 }
 
+// The driver must force opencli browser adapters into the background window.
+func TestReviewOpenCLIBackgroundWindowEnv(t *testing.T) {
+	t.Setenv("OPENCLI_WINDOW", "")
+	newOpenCLIDriver(DriverOptions{MaxBodySize: 1000})
+	assert.Equal(t, "background", os.Getenv("OPENCLI_WINDOW"))
+}
+
 // opencli shares one browser tab. The driver must cap concurrent subprocesses
 // at browserConcurrency, including release on every return path.
 func TestReviewBrowserSemaphoreCapsConcurrentOpenCLI(t *testing.T) {
