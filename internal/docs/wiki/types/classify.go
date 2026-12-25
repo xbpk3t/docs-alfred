@@ -78,7 +78,8 @@ func IsEntryType(typ string) bool {
 	return slices.Contains(EntryTypes, ClassifyType(typ))
 }
 
-// ClassifyItem holds the full classification result for a URL.
+// ClassifyItem holds the full classification result for a URL. Timeline is
+// the chat-mode markdown body; when set it replaces StructuredSummary.
 type ClassifyItem struct {
 	Summary           *StructuredSummary `json:"summary"`
 	URL               string             `json:"url"`
@@ -86,6 +87,7 @@ type ClassifyItem struct {
 	ContentType       string             `json:"contentType"`
 	TopicPath         string             `json:"topicPath"`
 	Type              ClassifyType       `json:"type"`
+	Timeline          string             `json:"timeline,omitempty"`
 	MetadataBlock     string             `json:"metadataBlock,omitempty"`
 	SuggestedTopic    string             `json:"suggestedTopic,omitempty"`
 	RouteReason       string             `json:"routeReason,omitempty"`
@@ -94,12 +96,14 @@ type ClassifyItem struct {
 	NeedsManualReview bool               `json:"needsManualReview,omitempty"`
 }
 
-// ClassifyResult is the structured output from classifyItem.
+// ClassifyResult is the structured output from classifyItem. Timeline is the
+// chat-mode markdown body; when set it replaces StructuredSummary.
 type ClassifyResult struct {
 	TopicPath         string             `json:"topicPath"`
 	WikiType          ClassifyType       `json:"wikiType"`
 	ContentType       string             `json:"contentType"`
 	Summary           *StructuredSummary `json:"summary"`
+	Timeline          string             `json:"timeline,omitempty"`
 	MetadataBlock     string             `json:"metadataBlock,omitempty"`
 	RejectReason      string             `json:"rejectReason,omitempty"`
 	SuggestedTopic    string             `json:"suggestedTopic,omitempty"`

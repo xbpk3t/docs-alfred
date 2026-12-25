@@ -273,6 +273,10 @@ func (d *openCLIDriver) fetchWithAdapter(ctx context.Context, rawURL string) *ty
 		return d.fetchZhihu(ctx, extraArgs, rawURL)
 	case opencli.AdapterTwitter:
 		return d.fetchTwitterThread(ctx, extraArgs, rawURL)
+	case opencli.AdapterDeepseek, opencli.AdapterGrok, opencli.AdapterChatGPT:
+		// Chat detail returns per-message JSON rows; the md table mangles them
+		// into <br>-joined cells.
+		return d.fetchAIChat(ctx, subcommand, extraArgs, rawURL)
 	default:
 		if subcommand == opencli.AdapterWeb {
 			// Web-read routes need the same settle time as the generic path.
@@ -283,6 +287,207 @@ func (d *openCLIDriver) fetchWithAdapter(ctx context.Context, rawURL string) *ty
 
 		return result
 	}
+}
+
+// aiChatRow is one message row of `opencli <chatgpt|grok|deepseek> detail -f json`.
+// Only Role and Text are common: chatgpt adds Index/Generating/StableSeconds,
+// and deepseek lowercases roles.
+type aiChatRow struct {
+	Role string `json:"Role"`
+	Text string `json:"Text"`
+}
+
+// AIChatTurnHeadingPrefix starts each turn block in fetchAIChat's rendered
+// transcript. The classifier splits long conversations on these headings, so
+// the driver and chunker must keep the same prefix.
+const AIChatTurnHeadingPrefix = "### Turn #"
+
+// aiChatDetailAttempts is the bounded retry count for an empty chat detail
+// result. ChatGPT's ephemeral session occasionally renders the conversation
+// after opencli's fixed 10s wait and reports EMPTY_RESULT even though the page
+// loads on a second attempt.
+const aiChatDetailAttempts = 3
+
+// fetchAIChat parses the adapter's detail rows into a numbered turn transcript.
+// The md format flattens every newline into <br> inside a table cell, losing
+// assistant markdown and structure; the JSON rows keep both.
+//
+// The transcript is deliberately not truncated: the classifier chunks long
+// conversations by turn and the ingest layer archives the full body to R2.
+func (d *openCLIDriver) fetchAIChat(
+	ctx context.Context,
+	subcommand string,
+	extraArgs []string,
+	rawURL string,
+) *types.ContentFetchResult {
+	var final *types.ContentFetchResult
+	err := retry.Do(
+		func() error {
+			final = d.fetchAIChatOnce(ctx, subcommand, extraArgs, rawURL)
+			if final == nil {
+				return errors.New("ai chat detail returned nil result")
+			}
+			if final.Error == "" {
+				return nil
+			}
+			if final.FailureReason == types.FailureReasonEmpty {
+				return errors.New(final.Error)
+			}
+
+			return retry.Unrecoverable(errors.New(final.Error))
+		},
+		retry.Attempts(aiChatDetailAttempts),
+		retry.Delay(navRetryBackoff),
+		retry.DelayType(retry.BackOffDelay),
+		retry.Context(ctx),
+		retry.LastErrorOnly(true),
+	)
+	if err != nil && final == nil {
+		return extractFailureWithReason(rawURL, "ai chat detail: "+err.Error(), types.FailureReasonHTTPError)
+	}
+
+	return final
+}
+
+func (d *openCLIDriver) fetchAIChatOnce(
+	ctx context.Context,
+	subcommand string,
+	extraArgs []string,
+	rawURL string,
+) *types.ContentFetchResult {
+	result := d.runOpenCLIRaw(ctx, subcommand, extraArgs)
+	result.SourceURL = rawURL
+	if result.Error != "" {
+		return result
+	}
+
+	rows, ok := decodeOpenCLIRows[aiChatRow](result.Body)
+	if !ok {
+		// Keep compatibility with older opencli builds that answered in markdown.
+		result.Title = md.ExtractTitleFromMarkdown(result.Body)
+
+		return result
+	}
+	if subcommand == opencli.AdapterGrok {
+		stripGrokUserPrefix(rows)
+	}
+	transcript, title := renderAIChatTranscript(rows)
+	if transcript == "" {
+		return extractFailureWithReason(rawURL, "ai chat conversation has no messages", types.FailureReasonEmpty)
+	}
+
+	return &types.ContentFetchResult{
+		Title:     title,
+		Body:      transcript,
+		SourceURL: rawURL,
+	}
+}
+
+// stripGrokUserPrefix drops the "You " speaker label that Grok's user bubble
+// text extraction includes. Other adapters do not emit it; without trimming,
+// it leaks into the title and transcript.
+func stripGrokUserPrefix(rows []aiChatRow) {
+	for i := range rows {
+		if !strings.EqualFold(strings.TrimSpace(rows[i].Role), "user") {
+			continue
+		}
+		trimmed := strings.TrimLeft(rows[i].Text, " \t\r\n")
+		if strings.HasPrefix(trimmed, "You ") {
+			rows[i].Text = strings.TrimPrefix(trimmed, "You ")
+		}
+	}
+}
+
+// renderAIChatTranscript groups each user message with the assistant replies
+// that follow it into a numbered Turn block, and derives a title from the first
+// user message, since detail output carries no conversation title.
+func renderAIChatTranscript(rows []aiChatRow) (string, string) {
+	var turns []string
+	title := ""
+	for _, row := range rows {
+		text := strings.TrimSpace(row.Text)
+		if text == "" {
+			continue
+		}
+		role := strings.ToLower(strings.TrimSpace(row.Role))
+		if role == "user" || len(turns) == 0 {
+			turns = append(turns, "")
+		}
+		if role == "user" && title == "" {
+			title = aiChatTitleLine(text)
+		}
+		idx := len(turns) - 1
+		turns[idx] = appendAIChatMessage(turns[idx], aiChatRoleHeading(row.Role), text)
+	}
+
+	var b strings.Builder
+	for i, turn := range turns {
+		fmt.Fprintf(&b, "%s%d\n\n%s\n\n", AIChatTurnHeadingPrefix, i+1, turn)
+	}
+	if title == "" {
+		title = firstAIChatTitle(rows)
+	}
+
+	return strings.TrimSpace(b.String()), title
+}
+
+// aiChatRoleHeading maps an adapter role to the transcript label, preserving
+// an unknown non-empty role instead of dropping it.
+func aiChatRoleHeading(role string) string {
+	if strings.EqualFold(role, "user") {
+		return "User"
+	}
+	if strings.EqualFold(role, "assistant") {
+		return "Assistant"
+	}
+	if trimmed := strings.TrimSpace(role); trimmed != "" {
+		return trimmed
+	}
+
+	return "Message"
+}
+
+func appendAIChatMessage(turn, heading, text string) string {
+	var b strings.Builder
+	if turn != "" {
+		b.WriteString(turn)
+		b.WriteString("\n\n")
+	}
+	fmt.Fprintf(&b, "**%s**:\n\n%s", heading, text)
+
+	return b.String()
+}
+
+func firstAIChatTitle(rows []aiChatRow) string {
+	for _, row := range rows {
+		if t := aiChatTitleLine(row.Text); t != "" {
+			return t
+		}
+	}
+
+	return ""
+}
+
+// aiChatTitleLine picks the first meaningful line for a title. Attachment
+// placeholders ("#.txt" / "TXT 9.89KB") don't name the conversation, so they
+// are skipped and the next line decides.
+func aiChatTitleLine(text string) string {
+	for line := range strings.SplitSeq(text, "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimLeft(line, "#-*")
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, ".") || strings.HasPrefix(line, "TXT ") {
+			continue
+		}
+		runes := []rune(line)
+		if len(runes) > 60 {
+			return string(runes[:60])
+		}
+
+		return line
+	}
+
+	return ""
 }
 
 // zhihuAnswerRow is one row of `opencli zhihu question -f yaml` (columns:

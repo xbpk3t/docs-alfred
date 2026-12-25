@@ -112,6 +112,28 @@ func TestWriteSummaryR2UploadsPerPostObject(t *testing.T) {
 	assert.NotContains(t, content, "\n### ")
 }
 
+// Chat entries carry a timeline body instead of a StructuredSummary.
+func TestWriteSummaryChatTimelineBody(t *testing.T) {
+	store := newFakeDigestStore()
+	opts := &WriteOptions{R2Store: store}
+
+	path, err := WriteSummary(&types.ClassifyItem{
+		URL:       "https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+		Title:     "怎么配置 flake",
+		TopicPath: "AI/agent",
+		Type:      types.TypeDeepDive,
+		Timeline:  "## Turn\n\n### Turn #1\n\n**Me**：怎么配置 flake",
+	}, opts)
+	require.NoError(t, err)
+	require.NotEmpty(t, path)
+
+	key := strings.TrimPrefix(path, store.urlBase+"/")
+	content := string(store.objects[key])
+	assert.Contains(t, content, "## Turn")
+	assert.Contains(t, content, "**Me**：怎么配置 flake")
+	assert.NotContains(t, content, "#### overview")
+}
+
 // The frontmatter must round-trip through a YAML parser: the original metadata
 // values are emitted as quoted scalars when needed.
 func TestBuildEntryFrontmatterRoundTrips(t *testing.T) {
@@ -191,4 +213,21 @@ func TestWriteManualReviewEntryR2WritesUncat(t *testing.T) {
 	assert.Contains(t, content, "### review me")
 	assert.Contains(t, content, "---\ntitle: review me\n")
 	assert.NotContains(t, content, "```")
+}
+
+func TestWriteManualReviewEntryUsesTimeline(t *testing.T) {
+	store := newFakeDigestStore()
+	opts := &WriteOptions{R2Store: store}
+
+	_, err := WriteManualReviewEntry(&types.ClassifyItem{
+		URL:         "https://chatgpt.com/c/abc",
+		Title:       "chat",
+		RouteReason: types.RouteReasonNoTopicMatch,
+		Timeline:    "## Turn\n\n**Me**：问题",
+	}, opts)
+	require.NoError(t, err)
+
+	content := string(store.objects["uncat.md"])
+	assert.Contains(t, content, "**Me**：问题")
+	assert.NotContains(t, content, "#### overview")
 }

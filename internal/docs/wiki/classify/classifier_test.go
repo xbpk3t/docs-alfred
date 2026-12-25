@@ -350,6 +350,232 @@ func TestClassifyURLNixRepoUsesQuickPrompt(t *testing.T) {
 	assert.Equal(t, 1, calls, "repo metadata skips the verify pass")
 }
 
+// AI chat conversations use the timeline prompt: the response carries a
+// markdown timeline instead of the legacy StructuredSummary, and no verify pass.
+func TestClassifyURLChatUsesTimelinePrompt(t *testing.T) {
+	const chosen = "AI/LLM/claude-code"
+	var captured string
+	calls := 0
+	c := NewClassifier(nil, t.TempDir(), "", WithChatFn(
+		func(_ context.Context, _ *ai.ClientConfig, messages []ai.Message) (string, error) {
+			calls++
+			captured = messages[0].Content
+
+			return `{"topicPath":"` + chosen + `","wikiType":"research","contentType":"text",
+				"timeline":"## Turn\n\n### Turn #1\n\n**Me**：怎么做\n\n**AI**：\n- **核心结论**：这样做",
+				"metadata":{"contentType":"text","tags":["ChatGPT","nix","对话"],"author":"ChatGPT"},
+				"confidence":0.9,"needsManualReview":false}`, nil
+		},
+	))
+	c.loadGHTopics = func() ([]ghindex.TopicCandidate, error) {
+		return []ghindex.TopicCandidate{{Path: chosen, Display: "claude-code"}}, nil
+	}
+
+	result, err := c.ClassifyURL(
+		context.Background(),
+		"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+		"怎么做",
+		"## User\n\n怎么做\n\n## Assistant\n\n这样做",
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Equal(t, chosen, result.TopicPath)
+	assert.Nil(t, result.Summary, "chat mode must not use the legacy summary schema")
+	assert.Contains(t, result.Timeline, "**Me**")
+	assert.Contains(t, captured, "**Me**")
+	assert.Contains(t, captured, "## Turn")
+	assert.Contains(t, captured, "忽略思考过程")
+	assert.Contains(t, captured, `"timeline":`)
+	assert.NotContains(t, captured, `"summary": {`, "chat schema must not ask for the legacy summary")
+	assert.Equal(t, 1, calls, "chat timeline has no summary to verify, so verify is skipped")
+	assert.Contains(t, result.MetadataBlock, "author: ChatGPT")
+}
+
+func TestValidateClassifyResultForModeRequiresTimeline(t *testing.T) {
+	validMeta := &types.EntryMetadata{ContentType: "text", Tags: []string{"a", "b", "c"}}
+	err := validateClassifyResultForMode(&classifyOnlyResult{
+		TopicPath: "AI/LLM/claude-code",
+		WikiType:  types.TypeDeepDive,
+		Metadata:  validMeta,
+	}, prompt.ModeChat)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "timeline")
+
+	err = validateClassifyResultForMode(&classifyOnlyResult{
+		TopicPath: "AI/LLM/claude-code",
+		WikiType:  types.TypeDeepDive,
+		Metadata:  validMeta,
+		Timeline:  "## Turn",
+	}, prompt.ModeChat)
+	assert.NoError(t, err)
+
+	err = validateClassifyResultForMode(&classifyOnlyResult{
+		TopicPath: "os/network",
+		WikiType:  types.TypeDeepDive,
+		Metadata:  validMeta,
+		Timeline:  "## Turn",
+	}, prompt.ModeChat)
+	require.Error(t, err, "incomplete chat topic path must be re-asked")
+	assert.Contains(t, err.Error(), "full tag/type/topic")
+
+	chatMeta := &types.EntryMetadata{
+		ContentType:       "text",
+		Tags:              []string{"ChatGPT", "nix", "对话"},
+		Duration:          "N/A",
+		TranscriptQuality: "N/A",
+		Verdict:           "unknown",
+		Stars:             12,
+	}
+	err = validateClassifyResultForMode(&classifyOnlyResult{
+		TopicPath: "AI/LLM/claude-code",
+		WikiType:  types.TypeDeepDive,
+		Metadata:  chatMeta,
+		Timeline:  "## Turn",
+	}, prompt.ModeChat)
+	require.NoError(t, err, "chat mode must drop media/repo-only metadata before validation")
+	assert.Empty(t, chatMeta.Duration)
+	assert.Empty(t, chatMeta.TranscriptQuality)
+	assert.Empty(t, chatMeta.Verdict)
+	assert.Zero(t, chatMeta.Stars)
+}
+
+// Chat limits are rune-based and chunked: a chat within the rune budget must
+// arrive whole even when its UTF-8 byte length exceeds MaxContentSize.
+func TestClassifyURLShortChatPassesFullContent(t *testing.T) {
+	const chosen = "AI/LLM/claude-code"
+	content := strings.Repeat("中", 149) + "尾"
+	var captured string
+	c := NewClassifier(nil, t.TempDir(), "", WithMaxContentSize(150), WithChatFn(
+		func(_ context.Context, _ *ai.ClientConfig, messages []ai.Message) (string, error) {
+			captured = messages[0].Content
+
+			return `{"topicPath":"` + chosen + `","wikiType":"research","contentType":"text",
+				"timeline":"## Turn\n\n### Turn #1\n\n**Me**：问题",
+				"metadata":{"contentType":"text","tags":["ChatGPT","nix","对话"]},
+				"confidence":0.9,"needsManualReview":false}`, nil
+		},
+	))
+	c.loadGHTopics = func() ([]ghindex.TopicCandidate, error) {
+		return []ghindex.TopicCandidate{{Path: chosen, Display: "claude-code"}}, nil
+	}
+
+	result, err := c.ClassifyURL(
+		context.Background(),
+		"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+		"长内容",
+		content,
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Contains(t, captured, content, "short chat must not be byte-truncated")
+	assert.NotContains(t, captured, "对话片段")
+}
+
+// Long chats are split by Turn into chunk calls; each chunk produces Turn
+// blocks, and only the compact digests feed the final summary call.
+func TestClassifyURLLongChatUsesChunkedMapReduce(t *testing.T) {
+	const chosen = "AI/LLM/claude-code"
+	turn1 := "### Turn #1\n\n**User**:\n\n问题一\n\n**Assistant**:\n\n" + strings.Repeat("答", 70)
+	turn2 := "### Turn #2\n\n**User**:\n\n问题二\n\n**Assistant**:\n\n" + strings.Repeat("答", 70)
+	content := turn1 + "\n\n" + turn2
+
+	var prompts []string
+	c := NewClassifier(nil, t.TempDir(), "", WithMaxContentSize(200), WithChatFn(
+		func(_ context.Context, _ *ai.ClientConfig, messages []ai.Message) (string, error) {
+			p := messages[0].Content
+			prompts = append(prompts, p)
+			if strings.Contains(p, "对话片段") {
+				body := `{"turns":[{"number":1,"me":"问题","ai":["**核心结论**：回答"],"conclusion":["待确认"],"status":"已解决"}],"digest":"- 本片段要点"}`
+				if strings.Contains(p, "问题二") {
+					body = strings.Replace(body, `"number":1`, `"number":2`, 1)
+				}
+
+				return body, nil
+			}
+
+			return `{"topicPath":"` + chosen + `","wikiType":"research","contentType":"text",
+				"timeline":"## 总结\n\n### 贯穿主题\n- 主题",
+				"metadata":{"contentType":"text","tags":["ChatGPT","nix","对话"],"author":"ChatGPT"},
+				"confidence":0.9,"needsManualReview":false}`, nil
+		},
+	))
+	c.loadGHTopics = func() ([]ghindex.TopicCandidate, error) {
+		return []ghindex.TopicCandidate{{Path: chosen, Display: "claude-code"}}, nil
+	}
+
+	result, err := c.ClassifyURL(
+		context.Background(),
+		"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+		"长对话",
+		content,
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Equal(t, chosen, result.TopicPath)
+	assert.Contains(t, result.Timeline, "## Turn")
+	assert.Contains(t, result.Timeline, "### Turn #1")
+	assert.Contains(t, result.Timeline, "### Turn #2")
+	assert.Equal(t, 2, strings.Count(result.Timeline, "### Turn #"), "merged timeline must have one heading per turn")
+	assert.Contains(t, result.Timeline, "- **核心结论**：回答")
+	assert.Contains(t, result.Timeline, "- **状态**：已解决")
+	assert.Contains(t, result.Timeline, "## 总结")
+	assert.Contains(t, result.MetadataBlock, "author: ChatGPT")
+	require.Len(t, prompts, 3, "2 turn chunks + 1 summary call")
+	assert.Contains(t, prompts[0], "问题一")
+	assert.NotContains(t, prompts[0], "问题二")
+	assert.Contains(t, prompts[1], "问题二")
+	assert.NotContains(t, prompts[1], "问题一")
+	assert.Contains(t, prompts[2], "### 片段 1")
+	assert.Contains(t, prompts[2], "### 片段 2")
+	assert.Contains(t, prompts[2], "- 本片段要点")
+}
+
+func TestChunkAIChatUnitsSplitsOversizedTurnWithoutDroppingText(t *testing.T) {
+	unit := aiChatTurnUnit{number: 1, content: "### Turn #1\n\n" + strings.Repeat("长", 250)}
+	chunks := chunkAIChatUnits([]aiChatTurnUnit{unit}, 100)
+
+	require.Greater(t, len(chunks), 1)
+	for _, chunk := range chunks {
+		assert.LessOrEqual(t, utf8.RuneCountInString(chunk), 100)
+		assert.True(t, strings.HasPrefix(chunk, "### Turn #1\n\n"), "fragment keeps its turn heading")
+	}
+	assert.Equal(t, 250, strings.Count(strings.Join(chunks, ""), "长"))
+}
+
+func TestMergeChatTimelineFoldsSameTurnFragments(t *testing.T) {
+	results := []aiChatChunkResult{
+		{
+			Turns: []aiChatChunkTurn{{
+				Number:     1,
+				Me:         "问题",
+				AI:         []string{"**核心结论**：片段一"},
+				Conclusion: []string{"结论一"},
+				Status:     "已解决",
+			}},
+			Digest: "- 片段一要点",
+		},
+		{
+			Turns: []aiChatChunkTurn{{
+				Number: 1,
+				AI:     []string{"**依据与数据**：片段二"},
+			}},
+			Digest: "- 片段二要点",
+		},
+	}
+
+	out := mergeChatTimeline(results, "## 总结\n\n- 主题")
+
+	assert.Equal(t, 1, strings.Count(out, "### Turn #1"), "same turn fragments share one heading")
+	assert.Contains(t, out, "**Me**：\n\n问题")
+	assert.Contains(t, out, "- **核心结论**：片段一")
+	assert.Contains(t, out, "- **依据与数据**：片段二")
+	assert.Contains(t, out, "- **状态**：已解决")
+	assert.Contains(t, out, "## 总结")
+}
+
 // An answer permalink added on its own has no thread to inherit from, so the
 // answer template must fall back to choosing a topic from the candidate tree.
 func TestClassifyURLAnswerWithoutPinChoosesOwnTopic(t *testing.T) {

@@ -126,6 +126,13 @@ func TestExtractTranscriptNonMediaIsEmpty(t *testing.T) {
 	assert.Empty(t, got)
 }
 
+func TestExtractTranscriptAIChatIsWholeBody(t *testing.T) {
+	const chatURL = "https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d"
+	body := "### Turn #1\n\n**User**:\n\n完整对话正文"
+	got := extractTranscript(chatURL, &wikitypes.ContentFetchResult{Title: "chat", Body: " " + body + " ", SourceURL: chatURL})
+	assert.Equal(t, body, got)
+}
+
 func TestTranscriptObjectKeyBilibiliUsesBV(t *testing.T) {
 	assert.Equal(t, "transcript-BV1xx411c7mD.md", transcriptObjectKey(testVideoURL))
 	// A query string must not leak into the key.
@@ -177,6 +184,27 @@ func TestMaybeUploadTranscriptFailureDegradesToEmpty(t *testing.T) {
 	got := maybeUploadTranscript(context.Background(), deps, testVideoURL, videoFetchResult(transcriptSectionMarker+"\n\n字幕"))
 
 	assert.Empty(t, got, "a failed upload must not fail the entry")
+}
+
+func TestMaybeUploadTranscriptUploadsAIChat(t *testing.T) {
+	store := newFakeMediaStore()
+	deps := &dependencies{r2: store}
+	const chatURL = "https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9"
+	body := "### Turn #1\n\n**User**:\n\n完整对话"
+
+	got := maybeUploadTranscript(
+		context.Background(),
+		deps,
+		chatURL,
+		&wikitypes.ContentFetchResult{Title: "chat", Body: body, SourceURL: chatURL},
+	)
+
+	require.NotEmpty(t, got)
+	require.Len(t, store.uploads, 1)
+	for _, uploaded := range store.uploads {
+		assert.Contains(t, uploaded, body)
+		assert.Contains(t, uploaded, "Source: "+chatURL)
+	}
 }
 
 func TestAttachTranscriptURLOnlySetsOnItem(t *testing.T) {

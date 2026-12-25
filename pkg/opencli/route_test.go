@@ -362,7 +362,7 @@ func TestCommandForURL_chatAdapters(t *testing.T) {
 			wantArgs: []string{
 				"detail",
 				"https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f",
-				"--format", "md",
+				"--format", "json",
 				"--site-session", "ephemeral",
 			},
 		},
@@ -373,7 +373,8 @@ func TestCommandForURL_chatAdapters(t *testing.T) {
 			wantArgs: []string{
 				"detail",
 				"https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9",
-				"--format", "md",
+				"--format", "json",
+				"--markdown", "true",
 			},
 		},
 		{
@@ -383,7 +384,10 @@ func TestCommandForURL_chatAdapters(t *testing.T) {
 			wantArgs: []string{
 				"detail",
 				"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
-				"--format", "md",
+				"--format", "json",
+				"--site-session", "ephemeral",
+				"--markdown", "true",
+				"--wait", "true",
 			},
 		},
 	}

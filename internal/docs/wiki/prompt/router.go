@@ -21,6 +21,14 @@ type route struct {
 	domains    []string
 }
 
+// Prompt modes select non-default output-schema branches in _shared/common.txt.
+const (
+	// ModeQuickRepo is the nix-about adopt-or-skip repo verdict.
+	ModeQuickRepo = "quick-repo"
+	// ModeChat is the AI-chat timeline contract (no StructuredSummary).
+	ModeChat = "chat"
+)
+
 // routes is ordered by specificity: domain-specific rows first, then the
 // unit-based fallbacks. Keep the most constrained row at the top.
 var routes = []route{
@@ -32,7 +40,26 @@ var routes = []route{
 		pathPart:   "/nix-about",
 		unit:       types.UnitArticle,
 		promptFile: "nix-repo.txt",
-		mode:       "quick-repo",
+		mode:       ModeQuickRepo,
+	},
+	// AI chat conversation pages are timelines, not article summaries. The
+	// opencli route table routes these domains to the chat detail adapters; the
+	// prompt follows the same URL paths.
+	{
+		name:       "ai-chat-conversation",
+		domains:    []string{"chatgpt.com", "grok.com"},
+		pathPart:   "/c/",
+		unit:       types.UnitArticle,
+		promptFile: "ai-chat.txt",
+		mode:       ModeChat,
+	},
+	{
+		name:       "deepseek-conversation",
+		domains:    []string{"chat.deepseek.com"},
+		pathPart:   "/a/chat/s/",
+		unit:       types.UnitArticle,
+		promptFile: "ai-chat.txt",
+		mode:       ModeChat,
 	},
 }
 

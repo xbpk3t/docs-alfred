@@ -23,6 +23,9 @@ const subcmdVideo = "video"
 // subcmdRead is the "read" subcommand used for web/fallback reading.
 const subcmdRead = "read"
 
+// subcmdDetail is the "detail" subcommand used for AI chat conversation adapters.
+const subcmdDetail = "detail"
+
 // Adapter constants for known site adapters.
 const (
 	AdapterTwitter  = "twitter"
@@ -111,11 +114,11 @@ type route struct {
 	subcmd       string
 	pathContains string
 	format       string
+	siteSession  string
 	domains      []string
 	limit        int
-	// siteSession overrides opencli's --site-session mode (e.g. "ephemeral").
-	// Empty = adapter default. Used when a persistent site session returns empty.
-	siteSession string
+	markdown     bool
+	wait         bool
 }
 
 // defaultFormat is the opencli output format when a route does not override it.
@@ -155,10 +158,13 @@ var routes = []route{
 	{adapter: AdapterHN, subcmd: subcmdRead, domains: []string{"news.ycombinator.com"}, pathContains: "/item"},
 	// AI chat conversations require the adapter's logged-in browser session;
 	// the generic web reader only gets the JS shell/login page.
-	// deepseek's persistent site session returns EMPTY_RESULT (tab stuck at about:blank); ephemeral works.
-	{adapter: AdapterDeepseek, subcmd: "detail", domains: []string{"chat.deepseek.com"}, pathContains: "/a/chat/s/", siteSession: "ephemeral"},
-	{adapter: AdapterGrok, subcmd: "detail", domains: []string{"grok.com"}, pathContains: "/c/"},
-	{adapter: AdapterChatGPT, subcmd: "detail", domains: []string{"chatgpt.com"}, pathContains: "/c/"},
+	// Both deepseek and chatgpt persistent site sessions return EMPTY_RESULT
+	// (tab stuck at about:blank); ephemeral works.
+	// detail rows are parsed from JSON: md renders one table row per message
+	// with every newline flattened into <br>, which is useless for a transcript.
+	{adapter: AdapterDeepseek, subcmd: subcmdDetail, domains: []string{"chat.deepseek.com"}, pathContains: "/a/chat/s/", format: formatJSON, siteSession: "ephemeral"},
+	{adapter: AdapterGrok, subcmd: subcmdDetail, domains: []string{"grok.com"}, pathContains: "/c/", format: formatJSON, markdown: true},
+	{adapter: AdapterChatGPT, subcmd: subcmdDetail, domains: []string{"chatgpt.com"}, pathContains: "/c/", format: formatJSON, siteSession: "ephemeral", markdown: true, wait: true},
 }
 
 // routeFor returns the matching route for a URL, if any.
@@ -275,6 +281,12 @@ func argsForRoute(r *route, rawURL string) []string {
 	args := []string{r.subcmd, cleanURL, "--format", r.outputFormat()}
 	if r.siteSession != "" {
 		args = append(args, "--site-session", r.siteSession)
+	}
+	if r.markdown {
+		args = append(args, "--markdown", "true")
+	}
+	if r.wait {
+		args = append(args, "--wait", "true")
 	}
 
 	return args

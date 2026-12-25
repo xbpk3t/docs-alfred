@@ -114,7 +114,7 @@ func canWriteTopicDespiteNMR(item *wikitypes.ClassifyItem, deps *dependencies) b
 	if isUnclassifiedTopic(item) {
 		return false
 	}
-	if item.Summary == nil || strings.TrimSpace(item.Summary.Overview) == "" {
+	if !hasSummaryOrTimeline(item.Summary, item.Timeline) {
 		return false
 	}
 	if deps != nil && deps.validTopicPaths != nil && !deps.validTopicPaths[item.TopicPath] {
@@ -153,15 +153,22 @@ func shouldWriteClassifyFailure(result *wikitypes.ClassifyResult) bool {
 	if result == nil {
 		return true
 	}
-	// Good content (non-empty summary overview) → always a write-layer decision,
-	// never a classify reject. The write layer routes: legal topic → a digest
-	// post, NMR / no topic → uncat.md with reason.
-	if result.Summary != nil && strings.TrimSpace(result.Summary.Overview) != "" {
+	// Good content (non-empty summary overview or chat timeline) → always a
+	// write-layer decision, never a classify reject. The write layer routes:
+	// legal topic → a digest post, NMR / no topic → uncat.md with reason.
+	if hasSummaryOrTimeline(result.Summary, result.Timeline) {
 		return false
 	}
 
 	return result.RejectReason != "" || result.NeedsManualReview || result.WikiType == wikitypes.TypeInbox ||
 		result.TopicPath == unclassifiedTopicPath || result.TopicPath == inboxTopicPath
+}
+
+// hasSummaryOrTimeline reports whether a classification carries a usable body:
+// the legacy structured summary or the chat-mode timeline.
+func hasSummaryOrTimeline(summary *wikitypes.StructuredSummary, timeline string) bool {
+	return strings.TrimSpace(timeline) != "" ||
+		(summary != nil && strings.TrimSpace(summary.Overview) != "")
 }
 
 func classifyFailureInfo(result *wikitypes.ClassifyResult) string {

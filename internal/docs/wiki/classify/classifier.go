@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/samber/lo"
 	"github.com/xbpk3t/docs-alfred/internal/gh/index"
@@ -215,11 +216,11 @@ func (c *Classifier) buildClassifyResult(classified *aiClassification, contentTy
 
 	suggested := suggestedTopicFromAI(classified.TopicPath)
 
-	if classified.Summary == nil || strings.TrimSpace(classified.Summary.Overview) == "" {
+	if !hasClassifyContent(classified) {
 		if classified.RejectReason != "" {
 			return rejectedClassifyResult(classified, contentType, errors.New(classified.RejectReason))
 		}
-		slog.Warn("Empty summary from classification", "url", urlStr)
+		slog.Warn("Empty summary/timeline from classification", "url", urlStr)
 
 		return nil
 	}
@@ -261,11 +262,25 @@ func (c *Classifier) buildClassifyResult(classified *aiClassification, contentTy
 		WikiType:          normalizeWritableWikiType(classified),
 		ContentType:       contentType,
 		Summary:           classified.Summary,
+		Timeline:          classified.Timeline,
 		MetadataBlock:     metaBlock,
 		SuggestedTopic:    suggested,
 		Confidence:        classified.Confidence,
 		NeedsManualReview: false,
 	}
+}
+
+// hasClassifyContent reports whether the AI returned a usable body: either the
+// legacy StructuredSummary or the chat-mode timeline.
+func hasClassifyContent(c *aiClassification) bool {
+	if c == nil {
+		return false
+	}
+	if strings.TrimSpace(c.Timeline) != "" {
+		return true
+	}
+
+	return c.Summary != nil && strings.TrimSpace(c.Summary.Overview) != ""
 }
 
 // normalizeWritableWikiType resolves the contradiction a resolved topic path
@@ -300,6 +315,7 @@ func (c *Classifier) routeManualReviewWithGoodContent(
 			WikiType:          normalizeWritableWikiType(classified),
 			ContentType:       contentType,
 			Summary:           classified.Summary,
+			Timeline:          classified.Timeline,
 			MetadataBlock:     metaBlock,
 			SuggestedTopic:    suggested,
 			Confidence:        classified.Confidence,
@@ -337,6 +353,7 @@ func (c *Classifier) manualReviewRouteResult(
 		WikiType:          wikiType,
 		ContentType:       contentType,
 		Summary:           classified.Summary,
+		Timeline:          classified.Timeline,
 		MetadataBlock:     "",
 		SuggestedTopic:    suggested,
 		RouteReason:       reason,
@@ -568,12 +585,14 @@ func ResolveTopicPathAmong(topicPath string, valid map[string]bool) (string, boo
 }
 
 // aiClassification holds the parsed classification result from the AI call.
+// Timeline is the chat-mode body; when present the summary is unused.
 type aiClassification struct {
 	Summary           *types.StructuredSummary `json:"summary"`
 	Metadata          *types.EntryMetadata     `json:"metadata"`
 	TopicPath         string                   `json:"topicPath"`
 	WikiType          types.ClassifyType       `json:"wikiType"`
 	ContentType       string                   `json:"contentType"`
+	Timeline          string                   `json:"timeline,omitempty"`
 	RejectReason      string                   `json:"rejectReason,omitempty"`
 	Confidence        float64                  `json:"confidence"`
 	NeedsManualReview bool                     `json:"needsManualReview"`
@@ -694,12 +713,22 @@ func (c *Classifier) classifyOnly(
 	// A pinned post renders its template against the pin, so it has no
 	// candidates to render; the template's {{if .TopicPath}} skips the block.
 	selection := prompt.SelectDetail(urlStr, unit)
+	if selection.Mode == prompt.ModeChat && utf8.RuneCountInString(content) > maxLen {
+		return c.classifyChatChunked(ctx, urlStr, title, contentType, content, candidates, maxLen, pin)
+	}
+
+	promptContent := textutil.TruncateUTF8(content, maxLen)
+	if selection.Mode == prompt.ModeChat {
+		// Chat mode budgets by runes and chunks over-limit conversations;
+		// a within-budget transcript must arrive whole (TruncateUTF8 counts bytes).
+		promptContent = content
+	}
 	promptText, err := prompt.Render(selection.File, &promptData{
 		CandidateTree: FormatTopicCandidatesGrouped(candidates),
 		Title:         textutil.TruncateUTF8(title, 200),
 		URL:           urlStr,
 		ContentType:   contentType,
-		Content:       textutil.TruncateUTF8(content, maxLen),
+		Content:       promptContent,
 		TopicPath:     pin.TopicPath,
 		WikiType:      string(pin.WikiType),
 		PromptMode:    selection.Mode,
@@ -708,10 +737,14 @@ func (c *Classifier) classifyOnly(
 		return nil, fmt.Errorf("render classify prompt: %w", err)
 	}
 
-	// c.chat is ChatContext, which already performs its own bounded retries
-	// with jitter/Retry-After. Do not retry AI/network failures again here:
-	// that multiplied one slow call into 9 attempts. Only malformed model
-	// output is re-asked, and those retries stay bounded.
+	return c.callClassifyPrompt(ctx, promptText, selection.Mode)
+}
+
+// callClassifyPrompt asks the model for one classification JSON and retries
+// only malformed/structurally invalid output. c.chat already performs bounded
+// transport retries with jitter/Retry-After; retrying AI/network failures here
+// would multiply one slow call into nine attempts.
+func (c *Classifier) callClassifyPrompt(ctx context.Context, promptText, mode string) (*aiClassification, error) {
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -728,7 +761,7 @@ func (c *Classifier) classifyOnly(
 
 			continue
 		}
-		if err := validateClassifyResult(parsed); err != nil {
+		if err := validateClassifyResultForMode(parsed, mode); err != nil {
 			lastErr = fmt.Errorf("validate classify result: %w", err)
 
 			continue
@@ -738,6 +771,366 @@ func (c *Classifier) classifyOnly(
 	}
 
 	return nil, lastErr
+}
+
+// aiChatChunkTurn is one turn returned by the per-chunk map prompt.
+type aiChatChunkTurn struct {
+	Me         string   `json:"me"`
+	Status     string   `json:"status"`
+	AI         []string `json:"ai"`
+	Conclusion []string `json:"conclusion"`
+	Number     int      `json:"number"`
+}
+
+// aiChatChunkResult is the JSON shape of the per-chunk map prompt. Chunk
+// turns are structured (not free-form markdown) so multiple fragments of one
+// oversized turn merge under a single Turn heading.
+type aiChatChunkResult struct {
+	Digest string            `json:"digest"`
+	Turns  []aiChatChunkTurn `json:"turns"`
+}
+
+// classifyChatChunked handles long AI-chat conversations with a map step over
+// turn chunks and a final summary step. Each chunk is one AI call bounded by
+// maxLen runes; its Turn fragments are merged into the timeline, while only
+// the compact per-chunk digests feed the final classification/summary call.
+func (c *Classifier) classifyChatChunked(
+	ctx context.Context,
+	urlStr, title, contentType, content string,
+	candidates []ghindex.TopicCandidate,
+	maxLen int,
+	pin TopicPin,
+) (*aiClassification, error) {
+	chunks := chunkAIChatUnits(splitAIChatTurns(content), maxLen)
+	slog.Info("AI chat chunked classification",
+		"url", urlStr, "chunks", len(chunks), "chars", utf8.RuneCountInString(content))
+	results := make([]aiChatChunkResult, 0, len(chunks))
+	digests := make([]string, 0, len(chunks))
+	for i, chunk := range chunks {
+		promptText, err := prompt.Render("ai-chat-chunk.txt", &promptData{
+			Title:       textutil.TruncateUTF8(title, 200),
+			URL:         urlStr,
+			ContentType: contentType,
+			Content:     chunk,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("render chat chunk prompt %d: %w", i+1, err)
+		}
+		res, err := c.callChatChunkPrompt(ctx, promptText)
+		if err != nil {
+			return nil, fmt.Errorf("chat chunk %d/%d: %w", i+1, len(chunks), err)
+		}
+		results = append(results, *res)
+		digests = append(digests, fmt.Sprintf("### 片段 %d\n%s", i+1, strings.TrimSpace(res.Digest)))
+	}
+
+	promptText, err := prompt.Render("ai-chat-summary.txt", &promptData{
+		CandidateTree: FormatTopicCandidatesGrouped(candidates),
+		Title:         textutil.TruncateUTF8(title, 200),
+		URL:           urlStr,
+		ContentType:   contentType,
+		Content:       strings.Join(digests, "\n\n"),
+		TopicPath:     pin.TopicPath,
+		WikiType:      string(pin.WikiType),
+		PromptMode:    prompt.ModeChat,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("render chat summary prompt: %w", err)
+	}
+	classified, err := c.callClassifyPrompt(ctx, promptText, prompt.ModeChat)
+	if err != nil {
+		return nil, fmt.Errorf("chat summary classify: %w", err)
+	}
+	classified.Timeline = mergeChatTimeline(results, classified.Timeline)
+
+	return classified, nil
+}
+
+// callChatChunkPrompt asks the model for one chunk's structured Turn content
+// and digest.
+func (c *Classifier) callChatChunkPrompt(ctx context.Context, promptText string) (*aiChatChunkResult, error) {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		r, err := c.chat(ctx, c.AIConfig, []ai.Message{{Role: "user", Content: promptText}})
+		if err != nil {
+			return nil, fmt.Errorf("AI chat chunk call: %w", err)
+		}
+		var parsed aiChatChunkResult
+		if err := json.Unmarshal([]byte(stripMarkdownFences(strings.TrimSpace(r))), &parsed); err != nil {
+			lastErr = fmt.Errorf("parse chat chunk JSON: %w", err)
+
+			continue
+		}
+		if err := validateAIChatChunkResult(&parsed); err != nil {
+			lastErr = err
+
+			continue
+		}
+
+		return &parsed, nil
+	}
+
+	return nil, lastErr
+}
+
+func validateAIChatChunkResult(res *aiChatChunkResult) error {
+	if strings.TrimSpace(res.Digest) == "" || len(res.Turns) == 0 {
+		return errors.New("chat chunk result requires turns and digest")
+	}
+	for _, turn := range res.Turns {
+		if turn.Number <= 0 {
+			return errors.New("chat chunk turn requires a positive number")
+		}
+		if strings.TrimSpace(turn.Me) == "" && len(turn.AI) == 0 && len(turn.Conclusion) == 0 {
+			return fmt.Errorf("chat chunk turn %d has no content", turn.Number)
+		}
+	}
+
+	return nil
+}
+
+// aiChatTurnUnit is one original turn split out of a driver transcript.
+type aiChatTurnUnit struct {
+	content string
+	number  int
+}
+
+// splitAIChatTurns splits a driver-rendered transcript on its numbered turn
+// headings. Content without headings becomes one unit numbered 1.
+func splitAIChatTurns(content string) []aiChatTurnUnit {
+	lines := strings.Split(content, "\n")
+	var units []aiChatTurnUnit
+	var cur []string
+	curNum := 0
+	flush := func() {
+		text := strings.TrimSpace(strings.Join(cur, "\n"))
+		if text != "" {
+			if curNum <= 0 {
+				curNum = len(units) + 1
+			}
+			units = append(units, aiChatTurnUnit{number: curNum, content: text})
+		}
+		cur = nil
+		curNum = 0
+	}
+	for _, line := range lines {
+		if strings.HasPrefix(line, fetch.AIChatTurnHeadingPrefix) {
+			flush()
+			curNum = parseAIChatTurnNumber(line)
+		}
+		cur = append(cur, line)
+	}
+	flush()
+
+	return units
+}
+
+func parseAIChatTurnNumber(line string) int {
+	rest := strings.TrimSpace(strings.TrimPrefix(line, fetch.AIChatTurnHeadingPrefix))
+	end := 0
+	for end < len(rest) && rest[end] >= '0' && rest[end] <= '9' {
+		end++
+	}
+	if end == 0 {
+		return 0
+	}
+	n, err := strconv.Atoi(rest[:end])
+	if err != nil {
+		return 0
+	}
+
+	return n
+}
+
+// chunkAIChatUnits greedily packs turn units into chunks of at most maxRunes
+// runes. Every fragment of an oversized turn keeps its Turn heading so the
+// chunk prompt can report the original number and merge it back as one turn.
+func chunkAIChatUnits(units []aiChatTurnUnit, maxRunes int) []string {
+	if maxRunes <= 0 {
+		maxRunes = 20000
+	}
+	var chunks []string
+	var cur strings.Builder
+	curRunes := 0
+	flush := func() {
+		if cur.Len() == 0 {
+			return
+		}
+		chunks = append(chunks, strings.TrimSpace(cur.String()))
+		cur.Reset()
+		curRunes = 0
+	}
+	for _, unit := range units {
+		unit.content = strings.TrimSpace(unit.content)
+		if unit.content == "" {
+			continue
+		}
+		n := utf8.RuneCountInString(unit.content)
+		if n > maxRunes {
+			flush()
+			chunks = append(chunks, splitLongChatUnit(unit, maxRunes)...)
+
+			continue
+		}
+		if cur.Len() > 0 && curRunes+2+n > maxRunes {
+			flush()
+		}
+		if cur.Len() > 0 {
+			cur.WriteString("\n\n")
+			curRunes += 2
+		}
+		cur.WriteString(unit.content)
+		curRunes += n
+	}
+	flush()
+
+	return chunks
+}
+
+// splitLongChatUnit cuts one oversized turn into windows of at most maxRunes,
+// re-prefixing each fragment with the same Turn heading and preferring a
+// newline boundary in the second half of the window.
+func splitLongChatUnit(unit aiChatTurnUnit, maxRunes int) []string {
+	heading := fmt.Sprintf("%s%d", fetch.AIChatTurnHeadingPrefix, unit.number)
+	body := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(unit.content), heading))
+	if body == "" {
+		body = strings.TrimSpace(unit.content)
+	}
+	if utf8.RuneCountInString(unit.content) <= maxRunes {
+		return []string{strings.TrimSpace(unit.content)}
+	}
+	bodyBudget := maxRunes - utf8.RuneCountInString(heading) - 2
+	if bodyBudget < 1 {
+		bodyBudget = maxRunes
+	}
+	runes := []rune(body)
+	var out []string
+	for len(runes) > 0 {
+		cut := bodyBudget
+		if cut > len(runes) {
+			cut = len(runes)
+		}
+		if cut < len(runes) {
+			for i := cut; i > cut/2; i-- {
+				if runes[i-1] == '\n' {
+					cut = i
+
+					break
+				}
+			}
+		}
+		if part := strings.TrimSpace(string(runes[:cut])); part != "" {
+			out = append(out, heading+"\n\n"+part)
+		}
+		runes = runes[cut:]
+	}
+
+	return out
+}
+
+type mergedChatTurn struct {
+	status     string
+	me         []string
+	ai         []string
+	conclusion []string
+	number     int
+}
+
+// mergeChatTimeline folds per-chunk structured turns into one timeline: all
+// fragments of the same Turn number share one heading, in first-seen order.
+func mergeChatTimeline(results []aiChatChunkResult, summary string) string {
+	order := collectMergedChatTurns(results)
+
+	var b strings.Builder
+	b.WriteString("## Turn")
+	for _, turn := range order {
+		writeMergedChatTurn(&b, turn)
+	}
+	writeChatSummary(&b, summary)
+
+	return strings.TrimSpace(b.String())
+}
+
+func collectMergedChatTurns(results []aiChatChunkResult) []*mergedChatTurn {
+	var order []*mergedChatTurn
+	byNumber := make(map[int]*mergedChatTurn)
+	for _, res := range results {
+		for i := range res.Turns {
+			turn := &res.Turns[i]
+			merged := byNumber[turn.Number]
+			if merged == nil {
+				merged = &mergedChatTurn{number: turn.Number}
+				byNumber[turn.Number] = merged
+				order = append(order, merged)
+			}
+			mergeChatTurn(merged, turn)
+		}
+	}
+
+	return order
+}
+
+func mergeChatTurn(merged *mergedChatTurn, turn *aiChatChunkTurn) {
+	if me := strings.TrimSpace(turn.Me); me != "" {
+		merged.me = appendUniqueString(merged.me, me)
+	}
+	for _, item := range turn.AI {
+		merged.ai = appendUniqueString(merged.ai, strings.TrimSpace(item))
+	}
+	for _, item := range turn.Conclusion {
+		merged.conclusion = appendUniqueString(merged.conclusion, strings.TrimSpace(item))
+	}
+	if status := strings.TrimSpace(turn.Status); status != "" {
+		merged.status = status
+	}
+}
+
+func writeMergedChatTurn(b *strings.Builder, turn *mergedChatTurn) {
+	fmt.Fprintf(b, "\n\n### Turn #%d", turn.number)
+	if len(turn.me) > 0 {
+		fmt.Fprintf(b, "\n\n**Me**：\n\n%s", strings.Join(turn.me, "\n\n"))
+	}
+	if len(turn.ai) > 0 {
+		b.WriteString("\n\n**AI**：")
+		writeChatBulletLines(b, turn.ai)
+	}
+	if len(turn.conclusion) > 0 || turn.status != "" {
+		b.WriteString("\n\n**结论 / 状态**：")
+		writeChatBulletLines(b, turn.conclusion)
+		if turn.status != "" {
+			fmt.Fprintf(b, "\n- **状态**：%s", turn.status)
+		}
+	}
+	b.WriteString("\n\n---")
+}
+
+func writeChatBulletLines(b *strings.Builder, items []string) {
+	for _, item := range items {
+		fmt.Fprintf(b, "\n- %s", item)
+	}
+}
+
+func writeChatSummary(b *strings.Builder, summary string) {
+	summary = strings.TrimSpace(summary)
+	if summary == "" {
+		return
+	}
+	if !strings.HasPrefix(summary, "## 总结") {
+		summary = "## 总结\n\n" + summary
+	}
+	b.WriteString("\n\n")
+	b.WriteString(summary)
+}
+
+func appendUniqueString(dst []string, value string) []string {
+	if value == "" || slices.Contains(dst, value) {
+		return dst
+	}
+
+	return append(dst, value)
 }
 
 type verifyPromptData struct {
@@ -914,6 +1307,49 @@ func validateClassifyResult(result *classifyOnlyResult) error {
 	return nil
 }
 
+// validateClassifyResultForMode adds the mode-specific body contract on top of
+// struct validation: chat prompts must return a non-empty timeline instead of
+// the legacy summary.
+func validateClassifyResultForMode(result *classifyOnlyResult, mode string) error {
+	if mode == prompt.ModeChat {
+		normalizeChatClassification(result)
+	}
+	if err := validateClassifyResult(result); err != nil {
+		return err
+	}
+	if mode == prompt.ModeChat && strings.TrimSpace(result.Timeline) == "" {
+		return errors.New("timeline is required for chat mode")
+	}
+	if mode == prompt.ModeChat {
+		rawTopic := strings.TrimSpace(result.TopicPath)
+		if rawTopic != "" && rawTopic != noneVal && rawTopic != "inbox" &&
+			!ValidateTopicPathDepth(rawTopic) {
+			return fmt.Errorf("chat topicPath must be a full tag/type/topic path: %q", rawTopic)
+		}
+	}
+
+	return nil
+}
+
+// normalizeChatClassification drops metadata fields that belong only to media
+// or repo entries. Chat prompts should omit them, but free/loose models often
+// echo placeholders such as transcriptQuality="N/A", which would fail strict
+// enum validation and kill an otherwise good digest.
+func normalizeChatClassification(result *classifyOnlyResult) {
+	if result == nil {
+		return
+	}
+	result.ContentType = types.ContentText
+	if result.Metadata == nil {
+		return
+	}
+	result.Metadata.ContentType = types.ContentText
+	result.Metadata.Duration = ""
+	result.Metadata.TranscriptQuality = ""
+	result.Metadata.Verdict = ""
+	result.Metadata.Stars = 0
+}
+
 type promptData struct {
 	DirTree       string
 	GHTopicTree   string
@@ -926,8 +1362,9 @@ type promptData struct {
 	TopicPath     string
 	WikiType      string
 	// PromptMode selects the shared output-schema variant: "quick-repo" for
-	// the nix-about adopt-or-skip verdict, "" for the standard deep summary.
-	// A single field keeps the JSON contract in one shared template.
+	// the nix-about adopt-or-skip verdict, "chat" for the AI-chat timeline,
+	// "" for the standard deep summary. A single field keeps the JSON contract
+	// in one shared template.
 	PromptMode string
 }
 
@@ -1026,6 +1463,7 @@ func rejectedClassifyResult(result *aiClassification, detectedContentType string
 		WikiType:          result.WikiType,
 		ContentType:       contentType,
 		Summary:           result.Summary,
+		Timeline:          result.Timeline,
 		SuggestedTopic:    suggestedTopicFromAI(result.TopicPath),
 		Confidence:        result.Confidence,
 		NeedsManualReview: result.NeedsManualReview,

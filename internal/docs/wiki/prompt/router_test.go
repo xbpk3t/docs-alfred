@@ -81,6 +81,36 @@ func TestSelectDomainRoutes(t *testing.T) {
 			unit: types.UnitArticle,
 			want: "classify-json.txt",
 		},
+		{
+			name: "chatgpt conversation uses timeline prompt",
+			url:  "https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+			unit: types.UnitArticle,
+			want: "ai-chat.txt",
+		},
+		{
+			name: "grok conversation uses timeline prompt",
+			url:  "https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9?rid=7f1c63fc",
+			unit: types.UnitArticle,
+			want: "ai-chat.txt",
+		},
+		{
+			name: "deepseek conversation uses timeline prompt",
+			url:  "https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f",
+			unit: types.UnitArticle,
+			want: "ai-chat.txt",
+		},
+		{
+			name: "chatgpt home does not use timeline prompt",
+			url:  "https://chatgpt.com/",
+			unit: types.UnitArticle,
+			want: "classify-json.txt",
+		},
+		{
+			name: "chatgpt lookalike host does not use timeline prompt",
+			url:  "https://chatgpt.com.evil.test/c/abc",
+			unit: types.UnitArticle,
+			want: "classify-json.txt",
+		},
 	}
 
 	for _, tt := range tests {
@@ -105,6 +135,10 @@ func TestSelectDetailModeFromRouteTable(t *testing.T) {
 	fallback := SelectDetail("https://example.com/post", types.UnitArticle)
 	assert.Equal(t, "classify-json.txt", fallback.File)
 	assert.Empty(t, fallback.Mode, "fallback routes must use the standard schema")
+
+	chat := SelectDetail("https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d", types.UnitArticle)
+	assert.Equal(t, "ai-chat.txt", chat.File)
+	assert.Equal(t, ModeChat, chat.Mode)
 }
 
 func TestEveryRouteTemplateExists(t *testing.T) {
@@ -140,6 +174,7 @@ func TestEveryRouteTemplateExists(t *testing.T) {
 		"qna-summary.txt":    {"## Output Schema", "## 类型约束", "候选 topic path", "- **输出语言**"},
 		"answer-summary.txt": {"## Output Schema", "## 类型约束", "候选 topic path", "- **输出语言**"},
 		"nix-repo.txt":       {"## Output Schema", "## 类型约束", "候选 topic path", "- **输出语言**"},
+		"ai-chat.txt":        {"## Output Schema", "候选 topic path", "- **输出语言**", "**Me**", "**AI**", "关键结论 / 决策"},
 	}
 
 	for name := range names {
@@ -184,4 +219,45 @@ func TestSharedSchemaModeBranches(t *testing.T) {
 	assert.Contains(t, quick, `"contentType": "repo",`)
 	assert.Contains(t, quick, "2-3 句快速判断")
 	assert.NotContains(t, quick, `"contentType": "text|video|audio"`)
+
+	data.PromptMode = ModeChat
+	chat, err := Render("ai-chat.txt", data)
+	require.NoError(t, err)
+	assert.Contains(t, chat, `"timeline":`)
+	assert.Contains(t, chat, `"author": "ChatGPT|Grok|DeepSeek"`)
+	assert.Contains(t, chat, "## Turn")
+	assert.NotContains(t, chat, `"summary": {`)
+}
+
+func TestChatChunkAndSummaryTemplatesRender(t *testing.T) {
+	data := struct {
+		CandidateTree string
+		Title         string
+		URL           string
+		ContentType   string
+		Content       string
+		TopicPath     string
+		WikiType      string
+		PromptMode    string
+	}{
+		CandidateTree: "- path: AI/LLM/demo | title: Demo | source: test",
+		Title:         "title",
+		URL:           "https://chatgpt.com/c/abc",
+		ContentType:   "text",
+		Content:       "body",
+	}
+	chunk, err := Render("ai-chat-chunk.txt", data)
+	require.NoError(t, err)
+	assert.Contains(t, chunk, "对话片段")
+	assert.Contains(t, chunk, `"turns"`)
+	assert.Contains(t, chunk, `"digest"`)
+	assert.NotContains(t, chunk, "{{")
+
+	data.PromptMode = ModeChat
+	summary, err := Render("ai-chat-summary.txt", data)
+	require.NoError(t, err)
+	assert.Contains(t, summary, "各片段要点")
+	assert.Contains(t, summary, `"timeline":`)
+	assert.NotContains(t, summary, `"summary": {`)
+	assert.NotContains(t, summary, "{{")
 }

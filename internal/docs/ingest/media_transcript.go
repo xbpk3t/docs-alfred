@@ -12,6 +12,7 @@ import (
 	wikifetch "github.com/xbpk3t/docs-alfred/internal/docs/wiki/fetch"
 	wikitypes "github.com/xbpk3t/docs-alfred/internal/docs/wiki/types"
 	"github.com/xbpk3t/docs-alfred/pkg/litter"
+	"github.com/xbpk3t/docs-alfred/pkg/opencli"
 )
 
 // mediaStore is the R2 surface the digest needs: upload transcripts and read
@@ -27,10 +28,10 @@ type mediaStore interface {
 // writes the section and the ingest that extracts it share one spelling.
 const transcriptSectionMarker = wikitypes.TranscriptSectionMarker
 
-// maybeUploadTranscript uploads the fetched media transcript to R2 and returns
-// its public URL. Returns "" when R2 is not configured, the content carries no
-// transcript, or the upload fails — the entry still writes without the
-// Transcript link, and the failure reason lands in the log.
+// maybeUploadTranscript uploads the fetched transcript (media or AI chat) to R2
+// and returns its public URL. Returns "" when R2 is not configured, the content
+// carries no transcript, or the upload fails — the entry still writes without
+// the Transcript link, and the failure reason lands in the log.
 func maybeUploadTranscript(
 	ctx context.Context,
 	deps *dependencies,
@@ -56,11 +57,15 @@ func maybeUploadTranscript(
 	return result.URL
 }
 
-// extractTranscript pulls the transcript text out of a media fetch result:
-// video bodies carry it under the 字幕内容 section, audio bodies are the
-// transcript itself. Non-media content yields "".
+// extractTranscript pulls the transcript text out of a fetch result: video
+// bodies carry it under the 字幕内容 section, audio bodies are the transcript
+// itself, and AI-chat bodies are already the complete rendered conversation.
+// Other text content yields "".
 func extractTranscript(urlStr string, fetchResult *wikitypes.ContentFetchResult) string {
 	body := fetchResult.Body
+	if isAIChatURL(urlStr) {
+		return strings.TrimSpace(body)
+	}
 	switch wikifetch.DetectContentType(urlStr) {
 	case wikitypes.ContentVideo:
 		idx := strings.Index(body, transcriptSectionMarker)
@@ -73,6 +78,19 @@ func extractTranscript(urlStr string, fetchResult *wikitypes.ContentFetchResult)
 		return strings.TrimSpace(body)
 	default:
 		return ""
+	}
+}
+
+// isAIChatURL reports whether the URL routes to an AI chat conversation
+// adapter. Transcript archival keeps the full conversation for these URLs even
+// though the digest timeline is a condensed view.
+func isAIChatURL(urlStr string) bool {
+	adapter, _ := opencli.CommandForURL(urlStr)
+	switch adapter {
+	case opencli.AdapterChatGPT, opencli.AdapterGrok, opencli.AdapterDeepseek:
+		return true
+	default:
+		return false
 	}
 }
 

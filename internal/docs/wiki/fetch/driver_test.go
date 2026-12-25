@@ -1248,45 +1248,63 @@ func TestOpenCLIDriverFetchContentChatAdapters(t *testing.T) {
 	tests := []struct {
 		name     string
 		url      string
+		output   string
 		wantArgs []string
+		wantTit  string
+		wantBody []string
 	}{
 		{
-			name: "deepseek conversation URL",
-			url:  "https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f",
+			name:   "deepseek conversation URL",
+			url:    "https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f",
+			output: `{"ok":true,"data":[{"Role":"user","Text":"#.txt\nTXT 9.89KB\n做个总结"},{"Role":"assistant","Text":"Thought for 3 seconds\n\n这是最终回答"}]}`,
 			wantArgs: []string{
 				"deepseek", "detail",
 				"https://chat.deepseek.com/a/chat/s/1e5247ca-dcf0-4db3-9105-89e5c400ce0f",
-				"--format", "md",
+				"--format", "json",
 				"--site-session", "ephemeral",
 			},
+			wantTit:  "做个总结",
+			wantBody: []string{"### Turn #1\n\n**User**:\n\n#.txt\nTXT 9.89KB\n做个总结", "**Assistant**:\n\nThought for 3 seconds\n\n这是最终回答"},
 		},
 		{
-			name: "grok conversation URL drops rid query",
-			url:  "https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9?rid=7f1c63fc-e13c-4967-9a3d-bac890f8eef4",
+			name:   "grok conversation URL drops rid query",
+			url:    "https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9?rid=7f1c63fc-e13c-4967-9a3d-bac890f8eef4",
+			output: `{"ok":true,"data":[{"Role":"User","Text":"You 怎么配置 flake"},{"Role":"Assistant","Text":"## 回答\n\n用 ` + "`nix flake init`" + `"}]}`,
 			wantArgs: []string{
 				"grok", "detail",
 				"https://grok.com/c/382ecc27-daee-4b2d-982c-cfb4fbfa86c9",
-				"--format", "md",
+				"--format", "json",
+				"--markdown", "true",
 			},
+			wantTit:  "怎么配置 flake",
+			wantBody: []string{"### Turn #1\n\n**User**:\n\n怎么配置 flake", "**Assistant**:\n\n## 回答"},
 		},
 		{
-			name: "chatgpt conversation URL",
-			url:  "https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+			name:   "chatgpt conversation URL uses ephemeral session",
+			url:    "https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+			output: `{"ok":true,"data":[{"Index":1,"Role":"User","Text":"问题","Generating":false,"StableSeconds":0},{"Index":2,"Role":"Assistant","Text":"答案","Generating":false,"StableSeconds":0}]}`,
 			wantArgs: []string{
 				"chatgpt", "detail",
 				"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
-				"--format", "md",
+				"--format", "json",
+				"--site-session", "ephemeral",
+				"--markdown", "true",
+				"--wait", "true",
 			},
+			wantTit:  "问题",
+			wantBody: []string{"### Turn #1\n\n**User**:\n\n问题", "**Assistant**:\n\n答案"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			binDir := t.TempDir()
 			argsFile := filepath.Join(binDir, "args")
+			outFile := filepath.Join(binDir, "out.json")
+			require.NoError(t, os.WriteFile(outFile, []byte(tt.output), 0o600))
 			opencliPath := filepath.Join(binDir, "opencli")
 			script := `#!/bin/sh
 printf '%s\n' "$@" > ` + argsFile + `
-printf '# Chat Transcript\n\nHello from the adapter.\n'
+cat ` + outFile + `
 `
 			require.NoError(t, os.WriteFile(opencliPath, []byte(script), 0o755))
 			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -1296,9 +1314,118 @@ printf '# Chat Transcript\n\nHello from the adapter.\n'
 
 			require.NotNil(t, result)
 			require.Empty(t, result.Error)
-			assert.Equal(t, "Chat Transcript", result.Title)
-			assert.Contains(t, result.Body, "Hello from the adapter.")
+			assert.Equal(t, tt.wantTit, result.Title)
+			for _, want := range tt.wantBody {
+				assert.Contains(t, result.Body, want)
+			}
 			assert.Equal(t, tt.wantArgs, readFakeArgs(t, argsFile))
 		})
 	}
+}
+
+func TestFetchAIChatEmptyConversationIsContentAbsence(t *testing.T) {
+	zeroNavRetryBackoff(t)
+	binDir := t.TempDir()
+	opencliPath := filepath.Join(binDir, "opencli")
+	script := `#!/bin/sh
+printf '{"ok":true,"data":[]}\n'
+`
+	require.NoError(t, os.WriteFile(opencliPath, []byte(script), 0o700))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	driver := newOpenCLIDriver(DriverOptions{MaxBodySize: 5000})
+	result := driver.FetchContent(
+		context.Background(),
+		"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+		types.ContentText,
+	)
+
+	require.NotNil(t, result)
+	assert.Contains(t, result.Error, "no messages")
+	assert.Equal(t, types.FailureReasonEmpty, result.FailureReason)
+}
+
+func TestFetchAIChatRetriesEmptyDetailResult(t *testing.T) {
+	zeroNavRetryBackoff(t)
+	binDir := t.TempDir()
+	counter := filepath.Join(binDir, "count")
+	opencliPath := filepath.Join(binDir, "opencli")
+	script := `#!/bin/sh
+n=0
+[ -f "$OPENCLI_CHAT_COUNT" ] && n=$(cat "$OPENCLI_CHAT_COUNT")
+n=$((n + 1))
+printf '%s' "$n" > "$OPENCLI_CHAT_COUNT"
+if [ "$n" -eq 1 ]; then
+	printf '{"ok":false,"error":{"code":"EMPTY_RESULT","message":"chatgpt detail returned no data","exitCode":66}}\n'
+	exit 66
+fi
+printf '{"ok":true,"data":[{"Role":"User","Text":"问题"},{"Role":"Assistant","Text":"答案"}]}\n'
+`
+	require.NoError(t, os.WriteFile(opencliPath, []byte(script), 0o700))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("OPENCLI_CHAT_COUNT", counter)
+
+	driver := newOpenCLIDriver(DriverOptions{MaxBodySize: 5000})
+	result := driver.FetchContent(
+		context.Background(),
+		"https://chatgpt.com/c/6b274c4b-7db4-83e8-b2bc-cc651174811d",
+		types.ContentText,
+	)
+
+	require.NotNil(t, result)
+	require.Empty(t, result.Error)
+	assert.Equal(t, "2", countInvocations(t, counter))
+	assert.Contains(t, result.Body, "### Turn #1")
+	assert.Contains(t, result.Body, "答案")
+}
+
+func TestFetchAIChatFallsBackToOlderMarkdownOutput(t *testing.T) {
+	binDir := t.TempDir()
+	opencliPath := filepath.Join(binDir, "opencli")
+	script := `#!/bin/sh
+printf '# Chat Transcript\n\nHello from the adapter.\n'
+`
+	require.NoError(t, os.WriteFile(opencliPath, []byte(script), 0o700))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	driver := newOpenCLIDriver(DriverOptions{MaxBodySize: 5000})
+	result := driver.FetchContent(
+		context.Background(),
+		"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+		types.ContentText,
+	)
+
+	require.NotNil(t, result)
+	require.Empty(t, result.Error)
+	assert.Equal(t, "Chat Transcript", result.Title)
+	assert.Contains(t, result.Body, "Hello from the adapter.")
+}
+
+// Chat transcripts are chunked by the classifier and archived to R2 whole, so
+// the fetch driver must not truncate them at maxBodySize.
+func TestFetchAIChatKeepsFullTranscript(t *testing.T) {
+	longText := strings.Repeat("长对话内容", 200)
+	output := `{"ok":true,"data":[{"Role":"User","Text":"` + longText + `"},{"Role":"Assistant","Text":"结尾答案"}]}`
+	binDir := t.TempDir()
+	outFile := filepath.Join(binDir, "out.json")
+	require.NoError(t, os.WriteFile(outFile, []byte(output), 0o600))
+	opencliPath := filepath.Join(binDir, "opencli")
+	script := `#!/bin/sh
+cat ` + outFile + `
+`
+	require.NoError(t, os.WriteFile(opencliPath, []byte(script), 0o700))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	driver := newOpenCLIDriver(DriverOptions{MaxBodySize: 10})
+	result := driver.FetchContent(
+		context.Background(),
+		"https://chatgpt.com/c/6b137a13-b95c-83e8-bab2-93d916a0253d",
+		types.ContentText,
+	)
+
+	require.NotNil(t, result)
+	require.Empty(t, result.Error)
+	assert.Contains(t, result.Body, longText)
+	assert.Contains(t, result.Body, "结尾答案")
+	assert.Greater(t, len(result.Body), 30)
 }

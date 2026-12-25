@@ -65,6 +65,14 @@ func TestShouldWriteClassifyFailureManualReviewWithGoodSummary(t *testing.T) {
 	assert.False(t, shouldWriteClassifyFailure(result))
 }
 
+func TestShouldWriteClassifyFailureTimelineOnly(t *testing.T) {
+	result := &wikitypes.ClassifyResult{
+		NeedsManualReview: true,
+		Timeline:          "## Turn\n\n**Me**：问题",
+	}
+	assert.False(t, shouldWriteClassifyFailure(result))
+}
+
 // --- classifyFailureInfo ---
 
 func TestClassifyFailureInfoNil(t *testing.T) {

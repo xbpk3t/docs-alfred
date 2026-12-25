@@ -230,7 +230,20 @@ func buildEntry(item *types.ClassifyItem) string {
 		title = item.URL
 	}
 
-	return buildEntryFrontmatter(item, title) + "\n\n" + classify.RenderStructuredSummary(item.Summary) + "\n"
+	return buildEntryFrontmatter(item, title) + "\n\n" + summaryBody(item) + "\n"
+}
+
+// summaryBody returns the entry body: the chat timeline when present, otherwise
+// the rendered structured summary.
+func summaryBody(item *types.ClassifyItem) string {
+	if item == nil {
+		return ""
+	}
+	if timeline := strings.TrimSpace(item.Timeline); timeline != "" {
+		return timeline
+	}
+
+	return classify.RenderStructuredSummary(item.Summary)
 }
 
 // buildEntryFrontmatter renders the original codeblock metadata as YAML
@@ -425,7 +438,7 @@ func WriteManualReviewEntry(item *types.ClassifyItem, opts *WriteOptions) (strin
 	}
 
 	title, metaBlock := buildReviewEntryMeta(item)
-	entry := fmt.Sprintf("\n### %s\n\n%s\n\n%s\n", title, metaBlock, classify.RenderStructuredSummary(item.Summary))
+	entry := fmt.Sprintf("\n### %s\n\n%s\n\n%s\n", title, metaBlock, summaryBody(item))
 
 	// R2 has no append primitive: serialize the read-merge-write for the queue.
 	r2UncatMu.Lock()

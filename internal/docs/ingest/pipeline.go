@@ -501,6 +501,7 @@ func classifyItemFromResult(urlStr, title string, classResult *wikitypes.Classif
 		TopicPath:         classResult.TopicPath,
 		Type:              classResult.WikiType,
 		Summary:           classResult.Summary,
+		Timeline:          classResult.Timeline,
 		MetadataBlock:     classResult.MetadataBlock,
 		SuggestedTopic:    classResult.SuggestedTopic,
 		RouteReason:       classResult.RouteReason,
